@@ -13,14 +13,16 @@ import type {
   ServiceName,
 } from "./types";
 
-/** Cordis's `FiberState`, which its declarations ship as a const enum. */
+/** Cordis's `FiberState`, which its declarations ship as a const enum of strings. */
 const enum CordisState {
-  Pending = 0,
-  Loading = 1,
-  Active = 2,
-  Failed = 3,
-  Disposed = 4,
-  Unloading = 5,
+  Pending = "PENDING",
+  Validating = "VALIDATING",
+  Loading = "LOADING",
+  Active = "ACTIVE",
+  Updating = "UPDATING",
+  Unloading = "UNLOADING",
+  Failed = "FAILED",
+  Disposed = "DISPOSED",
 }
 
 /**
@@ -74,7 +76,9 @@ export class PluginHandleImpl<C> implements PluginHandle<C>, Settling {
     switch (this.fiber?.state as CordisState | undefined) {
       case CordisState.Loading:
         return "loading";
+      // Falls through: an update in progress keeps providing its services.
       case CordisState.Active:
+      case CordisState.Updating:
         return "active";
       case CordisState.Failed:
         // Cordis keeps `Failed` until a reload runs, even after `update` clears
@@ -94,7 +98,7 @@ export class PluginHandleImpl<C> implements PluginHandle<C>, Settling {
   }
 
   idle(): Promise<unknown> {
-    return Promise.allSettled([this.replacing, this.fiber?.await()]);
+    return Promise.allSettled([this.replacing, this.fiber?.settle()]);
   }
 
   /** Begin running; a child calls this once its owner has committed. */
@@ -129,14 +133,18 @@ export class PluginHandleImpl<C> implements PluginHandle<C>, Settling {
     if (this.isStarted && this.hasOptionalChanged()) {
       this.replaceFiber();
       await this.replacing;
-      await this.fiber?.await().catch(() => {});
+      await this.fiber?.settle().catch(() => {});
       return;
     }
     if (this.fiber) {
       this.activation?.cancel();
       // Cordis's update clears a failure and restarts with a new revision.
-      // The outcome is reported through `state`, not by rejecting.
-      await Promise.resolve(this.fiber.update(parsed, true)).catch(() => {});
+      // The outcome is reported through `state`, not by rejecting. Its
+      // promise settles once the update is accepted, so also wait until the
+      // restart it causes has finished.
+      const fiber = this.fiber;
+      await fiber.update(parsed).catch(() => {});
+      await fiber.settle();
     }
   }
 
@@ -192,14 +200,11 @@ export class PluginHandleImpl<C> implements PluginHandle<C>, Settling {
     this.presentOptional = this.optional.filter((name) =>
       this.runtime.has(name),
     );
-    const plugged = this.runtime.cordis.plugin({
+    this.fiber = this.runtime.cordis.plugin({
       name: this.definition.name,
       inject: [...this.required, ...this.presentOptional],
       apply: (ctx: CordisContext) => this.activate(ctx),
     });
-    // Cordis returns the fiber wrapped in a thenable; keep the fiber itself
-    // so it is never mistaken for a promise.
-    this.fiber = Object.getPrototypeOf(plugged) as Fiber;
   }
 
   private serviceChanged(name: ServiceName): void {
