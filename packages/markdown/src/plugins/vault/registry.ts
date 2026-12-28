@@ -1,6 +1,11 @@
 import type { Disposer } from "@workshop/core";
 import { SourceCoordinates } from "../../shared/document/coordinates";
-import type { Navigation, OpenPlace } from "../../shared/host";
+import type {
+  Navigation,
+  OpenPlace,
+  NavigationIntent,
+  OpenOptions,
+} from "../../shared/host";
 import { isMarkdownPath } from "../../shared/vault-path";
 import type { Vault, VaultChange, Vaults, VaultSystem } from "./api";
 import { VaultIndexer } from "./indexer";
@@ -26,8 +31,9 @@ interface LooseFolder {
 
 /**
  * One index per vault, shared by every editor panel and view in the window.
- * A vault is indexed the first time a note in it is opened and stays indexed
- * for the session, as in Obsidian.
+ * A vault is indexed the first time a note in it is opened, or a PDF's
+ * backlinks are first asked for, and stays indexed for the session, as in
+ * Obsidian.
  */
 export class VaultRegistry implements Vaults {
   /** Vaults by root, available once their file list is known. */
@@ -81,6 +87,11 @@ export class VaultRegistry implements Vaults {
     return found.includes(true);
   }
 
+  async rootOf(uri: string): Promise<string | undefined> {
+    const workspace = this.system.workspaceFolder(uri);
+    return workspace ? this.findRoot(uri, workspace) : undefined;
+  }
+
   async locate(
     uri: string,
   ): Promise<{ vault: Vault; path: string } | undefined> {
@@ -106,7 +117,10 @@ export class VaultRegistry implements Vaults {
       offset?: number;
       side?: boolean;
       tab?: boolean;
+      column?: number;
       fragment?: string;
+      fromLink?: boolean;
+      preserveFocus?: boolean;
     } = {},
   ): Promise<void> {
     const root = await this.openingRoot(uri);
@@ -115,7 +129,7 @@ export class VaultRegistry implements Vaults {
     if (!root || !this.navigation) {
       this.events.error(
         root
-          ? "Could not open a note: this host cannot navigate"
+          ? "Could not open a note: navigation is not available"
           : "Could not open a note outside its vault",
         uri,
       );
@@ -126,12 +140,26 @@ export class VaultRegistry implements Vaults {
       options.offset === undefined
         ? undefined
         : new SourceCoordinates(await this.text(uri)).toEditor(options.offset);
+    const intent =
+      options.column === undefined ? undefined : this.navigation.begin();
+    if (intent) {
+      intent.column = options.column!;
+    }
+    // Trailing arguments only where there is something to say.
+    let extra: [(NavigationIntent | undefined)?, OpenOptions?] = intent
+      ? [intent]
+      : [];
+    const { fromLink, preserveFocus } = options;
+    if (fromLink || preserveFocus) {
+      extra = [intent, { fromLink, preserveFocus }];
+    }
     await this.navigation.open(
       root,
       uri,
       options.fragment ?? "",
       openPlace(options),
       at,
+      ...extra,
     );
   }
 
@@ -219,7 +247,7 @@ export class VaultRegistry implements Vaults {
       onPartial: () =>
         this.system.warn(
           t(
-            "This vault has more than 50,000 notes or 50,000 other files. Lumiere indexes the first 50,000 of each.",
+            "This vault has more than 50,000 notes or 50,000 other files. VSCodian indexes the first 50,000 of each.",
           ),
         ),
       onError: (message, error) => this.events.error(message, error),
@@ -267,6 +295,7 @@ export class VaultRegistry implements Vaults {
     return {
       index: folder.index,
       settled: () => folder.listed,
+      listed: () => folder.listed,
       pathOf: (target) => pathInside(root, target, ignoreCase),
     };
   }
@@ -339,7 +368,7 @@ export class VaultRegistry implements Vaults {
   }
 
   private ignoresCase(root: string): boolean {
-    return this.system.ignoresCase?.(root) ?? false;
+    return this.system.ignoresCase(root);
   }
 
   /** The nearest opened vault containing a URI. */
@@ -372,6 +401,10 @@ class IndexedVault implements Vault {
 
   settled(edits?: boolean): Promise<void> {
     return this.indexer.settled(edits);
+  }
+
+  listed(): Promise<void> {
+    return this.indexer.fileListReady;
   }
 
   pathOf(uri: string): string | undefined {

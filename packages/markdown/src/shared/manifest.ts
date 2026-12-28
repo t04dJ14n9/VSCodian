@@ -2,9 +2,9 @@ import type { Schema } from "@workshop/core";
 import type { EditorSubmenu } from "./editor-menus";
 
 /**
- * What a plugin does, in terms an editor host can reason about without
+ * What a plugin does, in terms a reader can reason about without
  * reading its code: which extension points it uses and which side effects
- * it may have. Lumiere PDF's manifests use the same idea (and the same
+ * it may have. VSCodian PDF's manifests use the same idea (and the same
  * names where they overlap: `commands`, `statusBar`, `agentHandoff`).
  * Invariants checked by test/unit/plugins/capabilities.test.ts: a plugin
  * declares `commands`, `keybindings` or `views` exactly when it contributes
@@ -50,19 +50,8 @@ export type Capability =
   /** Serves the public extension API. */
   | "publicApi";
 
-/**
- * What a plugin needs from its host beyond the host services every host
- * provides. Outside a host that offers it, the plugin's settings are not
- * shown, since they could do nothing there (shared/host-needs.ts).
- * - `workbench`: VS Code's or Cursor's own window: text editors, Source
- *   Control, and other extensions such as agent chats and Marp.
- * - `git`: a Git repository, through the `git` host service.
- * - `panels`: panels of their own (`views.panel`), such as the graph's.
- */
-export type HostNeed = "workbench" | "git" | "panels";
-
 /** The sidebar container a native view is contributed to. */
-export type ViewContainer = "explorer" | "lumiere";
+export type ViewContainer = "explorer" | "vscodian";
 
 export interface Manifest {
   readonly config?: Schema<unknown>;
@@ -70,7 +59,7 @@ export interface Manifest {
   readonly configKeys?: Readonly<Record<string, string>>;
   /**
    * Fields read from a native VS Code setting (for Markdown files) instead of
-   * a contributed lumiere.markdown setting, e.g. `editor.lineNumbers`.
+   * a contributed vscodian.markdown setting, e.g. `editor.lineNumbers`.
    */
   readonly nativeConfigKeys?: Readonly<Record<string, string>>;
   readonly id: string;
@@ -81,17 +70,11 @@ export interface Manifest {
   /** Which halves the plugin runs in; the public API reports these. */
   readonly surfaces: readonly ("host" | "webview")[];
   readonly capabilities: readonly Capability[];
-  /** What it needs from its host, if anything beyond the host services. */
-  readonly needs?: readonly HostNeed[];
-  /**
-   * Needs of single settings, by config field, for a plugin that runs
-   * everywhere but has a setting that applies only in some hosts.
-   */
-  readonly settingNeeds?: Readonly<Record<string, readonly HostNeed[]>>;
   readonly contributes?: {
     menus?: readonly {
       command: string;
-      location: "editor/title" | "webview/context" | "view/title";
+      location:
+        "editor/title" | "webview/context" | "view/title" | "view/item/context";
       /** In this submenu of the note's menu (`webview/context` only), not at its top. */
       submenu?: EditorSubmenu;
       when?: string;
@@ -104,6 +87,8 @@ export interface Manifest {
       scope?: "editor" | "workbench";
       /** Extra when-clause fragment, merged with plugin enablement. */
       when?: string;
+      /** The command's argument when this key runs it. */
+      args?: Readonly<Record<string, unknown>>;
     }[];
     commands?: readonly {
       id: string;
@@ -122,7 +107,7 @@ export interface Manifest {
       mac?: string;
       /**
        * Where the command applies. `editor` (the default) is the Markdown
-       * Lumiere editor; `workbench` is anywhere, for commands such as the
+       * VSCodian editor; `workbench` is anywhere, for commands such as the
        * quick switcher.
        */
       scope?: "editor" | "workbench";
@@ -138,18 +123,18 @@ export interface Manifest {
       scope?: "editor" | "workbench";
       /** A further when-clause, for example to show only beside this editor. */
       when?: string;
-      /** Where the view lives: the Explorer (the default) or the Lumiere activity-bar container. */
+      /** Where the view lives: the Explorer (the default) or the VSCodian activity-bar container. */
       container?: ViewContainer;
       /**
        * Initial section state (`visible` | `collapsed` | `hidden`).
        * Applies when the view is first shown in its container.
        */
       visibility?: "visible" | "collapsed" | "hidden";
-      /** The container's flex weight for the view's first layout (VS Code's default is 20). Lumiere's container only. */
+      /** The container's flex weight for the view's first layout (VS Code's default is 20). VSCodian's container only. */
       initialSize?: number;
       /**
        * Shown whatever the plugin's switch and preset say: the one Outline view
-       * serves Lumiere PDF too, so it stays with the PDF when Markdown is off.
+       * serves VSCodian PDF too, so it stays with the PDF when Markdown is off.
        */
       alwaysShown?: boolean;
       /**

@@ -196,8 +196,6 @@ async function fixture(options: FixtureOptions = {}) {
           scrollLeft: 0,
           contributions: {},
           mode: "livePreview",
-          folded: [],
-          folds: {},
         },
       };
     },
@@ -241,7 +239,10 @@ async function fixture(options: FixtureOptions = {}) {
               assert.fail("the probe must never reveal or take focus");
             },
             async expand() {},
-            async collapse() {},
+            async collapseAll() {},
+            keepsExpansion: true,
+            onExpansionChanged: () => () => {},
+            selected: undefined,
             dispose() {
               probeDisposed = true;
             },
@@ -934,7 +935,7 @@ test("Edit success shows the left status-bar dismiss control", async (t) => {
   await f.handlers.get(contributionId("cursorBridge.edit"))!();
   assert.deepEqual(f.statusEvents, ["show"]);
   assert.equal(f.statusShows.length, 1);
-  assert.equal(f.statusShows[0]?.text, "$(markdown) Return to Lumiere");
+  assert.equal(f.statusShows[0]?.text, "$(markdown) Return to VSCodian");
   assert.equal(
     f.statusShows[0]?.command,
     contributionId("cursorBridge.dismissEditMirror"),

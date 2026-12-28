@@ -1,6 +1,6 @@
 import { StateEffect, StateField, type EditorState } from "@codemirror/state";
 import type { Range } from "@codemirror/state";
-import { Decoration, WidgetType } from "@codemirror/view";
+import { Decoration, WidgetType, type Rect } from "@codemirror/view";
 import type { EditorView } from "@codemirror/view";
 import type { DecorationSet } from "@codemirror/view";
 import type { revealed } from "./registry";
@@ -228,6 +228,9 @@ export class GuardedWidget extends WidgetType {
   override ignoreEvent(event: Event): boolean {
     return this.widget.ignoreEvent(event);
   }
+  override coordsAt(dom: HTMLElement, pos: number, side: number): Rect | null {
+    return this.widget.coordsAt(dom, pos, side);
+  }
   override get estimatedHeight(): number {
     return this.widget.estimatedHeight;
   }
@@ -311,12 +314,6 @@ export function redecorate(
   value: DecorationSet,
   tr: Parameters<typeof renderInvalidations>[0],
   report: (error: unknown) => void,
-  decorate: (
-    state: Parameters<typeof revealed>[0],
-    block: IndexedBlock,
-    report: (error: unknown) => void,
-  ) => Range<Decoration>[] = (state, block, reportError) =>
-    blockDecoration(state, block, reportError),
 ): DecorationSet | undefined {
   const blocks = tr.state.field(blockIndex);
   const doc = tr.state.doc;
@@ -346,7 +343,7 @@ export function redecorate(
       filterFrom: span.from,
       filterTo: span.to,
       filter: (from, to) => from < span.from || to > span.to,
-      add: dirty.flatMap((block) => decorate(tr.state, block, report)),
+      add: dirty.flatMap((block) => blockDecoration(tr.state, block, report)),
       sort: true,
     });
   }

@@ -44,10 +44,9 @@ caret; a pending operator is detected in the input state, the prompt through
 `cm.state.dialog`, and `R` is insert mode with overwrite enabled. Note and table-cell extensions
 share this mode source and remove its listeners when they stop.
 
-Where the host has a status bar (VS Code, Cursor), Vim's mode (`-- NORMAL --`,
-with keys typed so far) shows there for the active editor, and the note's Vim
-panel opens only for a `:`/`/`/`?` prompt or a message. Elsewhere Vim's own
-panel shows the mode as before.
+Vim's mode (`-- NORMAL --`, with keys typed so far) shows in the status bar for
+the active editor, and the note's Vim panel opens only for a `:`/`/`/`?` prompt
+or a message.
 
 While visual mode is active, Live Preview reveal stays frozen at the selection from when visual started, like the pointer-drag freeze, so extending the selection does not reflow blocks and jump the viewport.
 Mode events queue freeze/thaw transactions after CodeMirror's update lifecycle;
@@ -80,21 +79,21 @@ Keyboard-created visual selections keep Vim's text-object behavior.
 - `visual-reveal.ts`: freeze Live Preview reveal for the duration of visual mode.
 - `visual-reveal.test.ts`: deferred mode transitions, insert commands, selection mapping and cleanup units.
 - `status.ts`: the mode line text and its reporter.
-- `status-panel.ts`: the note's Vim panel, mounted only for prompts and messages while the host's status bar shows the mode.
-- `protocol.ts`: the `statusBar` question and `status` notification.
-- `host.ts`: `vimPanelHost` answers whether the host's status bar shows the mode; `vimHost` shows the active editor's.
+- `status-panel.ts`: the note's Vim panel, mounted only for prompts and messages.
+- `protocol.ts`: the `status` notification.
+- `host.ts`: `vimHost` shows the active editor's mode.
 - `status.test.ts`, `../../../test/unit/vim/host-status.test.ts`: status text and status bar units.
 
 ## Services, events and settings
 
 In the editor, injects `editor` and `commands`, optionally `livePreview`, `document` and `rpc`;
-provides `vim`. On the host, `vimPanelHost` injects `rpc` and `views`, and `vimHost` injects
-`views` and `editors` and listens to `editor/opened`, `editor/closed` and `editor/activeChanged`. `lumiere.markdown.plugins.vim.enabled` defaults to false. Ex commands
+provides `vim`. On the host, `vimHost` injects
+`views` and `editors` and listens to `editor/opened`, `editor/closed` and `editor/activeChanged`. `vscodian.markdown.plugins.vim.enabled` defaults to false. Ex commands
 `:w`, `:q`, `:wq`, `:x`, `:u` and `:red` route to save, close, save-and-close, undo
 and redo. Host shortcut bindings come from the manifest and are plugin-scoped.
 Vim mode chooses the caret shape in every mode but insert, regardless of
 `editor.cursorStyle`; insert mode is the editor's own caret, so `editor.cursorStyle`
-and `editor.cursorWidth` apply there. Setting `lumiere.markdown.vim.caretStyle`
+and `editor.cursorWidth` apply there. Setting `vscodian.markdown.vim.caretStyle`
 (default **`obsidian`**) selects the look:
 
 | Value        | Look                                                                                             |
@@ -119,7 +118,7 @@ API, so stopped callbacks are deactivated rather than removed. Text, save and
 undo remain VS Code's. Mode transfer preserves selection; exact Vim/IME
 interaction parity awaits the owner's manual testing.
 
-Default `<C-p>` → `k` is unmapped while Vim is on so Ctrl+P stays Quick Open / suggest navigation (BH-021). Ctrl+B/I host consume yields while the formatting plugin is enabled so bold/italic win over page-back/jumplist (BH-024); Ctrl+K host consume yields while formatting is enabled so Insert Link wins (BH-036); physical PageUp still keyToKeys to `<C-b>` inside vim-core. Ctrl+Shift+H is not consumed so Replace in Files stays available (BH-026). Ctrl+Shift+X / Ctrl+Shift+T are not consumed so Extensions and Reopen Closed Editor stay available (BH-027). Ctrl+Alt+0..6 are not consumed so Set Heading stays available (BH-030). Formatting capture owns Ctrl+D for select-next-occurrence over vim half-page scroll (BH-028); Ctrl+Shift+L selects all occurrences, expanding an empty caret to the word first (BH-037/038); PageDown still pages. Editor capture owns Ctrl+A for Select All over vim increment (BH-029); Ctrl+X with a selection cuts (empty Ctrl+X still decrements). Ctrl+V pastes and Ctrl+C with a selection copies over vim block-visual / Esc (BH-032). Vim-core exposes `foldCode` but ships no `za`/`zc`/`zo` maps; Lumiere maps `za`→Toggle Fold, `zc`→Fold More, `zo`→Fold Less, `zM`→Fold All, `zR`→Unfold All so heading folds match the gutter and command palette (BH-046). The host-shortcut consumer is hidden from the command palette. Its collision
+Default `<C-p>` → `k` is unmapped while Vim is on so Ctrl+P stays Quick Open / suggest navigation (BH-021). Ctrl+B/I host consume yields while the formatting plugin is enabled so bold/italic win over page-back/jumplist (BH-024); Ctrl+K host consume yields while formatting is enabled so Insert Link wins (BH-036); physical PageUp still keyToKeys to `<C-b>` inside vim-core. Ctrl+Shift+H is not consumed so Replace in Files stays available (BH-026). Ctrl+Shift+X / Ctrl+Shift+T are not consumed so Extensions and Reopen Closed Editor stay available (BH-027). Ctrl+Alt+0..6 are not consumed so Set Heading stays available (BH-030). Formatting capture owns Ctrl+D for select-next-occurrence over vim half-page scroll (BH-028); Ctrl+Shift+L selects all occurrences, expanding an empty caret to the word first (BH-037/038); PageDown still pages. Editor capture owns Ctrl+A for Select All over vim increment (BH-029); Ctrl+X with a selection cuts (empty Ctrl+X still decrements). Ctrl+V pastes and Ctrl+C with a selection copies over vim block-visual / Esc (BH-032). Vim-core exposes `foldCode` but ships no `za`/`zc`/`zo` maps; VSCodian maps `za`→Toggle Fold, `zc`→Fold More, `zo`→Fold Less, `zM`→Fold All, `zR`→Unfold All so heading folds match the gutter and command palette (BH-046). The host-shortcut consumer is hidden from the command palette. Its collision
 bindings use Control on macOS as well as other platforms, leaving Command
 shortcuts to the editor. No verify shortcut is assigned.
 
@@ -132,7 +131,8 @@ and half-page scrolling retain the dependency's layout behavior and pixel
 goal. Fold-hidden tables do not contribute to correction. Inside a block whose
 source is revealed (Live Preview's `revealedSourceBlocks`), `j`/`k` move one
 source line at a time; a caret outside it keeps native motion and enters it
-through the single-step reveal above. Rendered widgets, including one the caret
+through the single-step reveal above. A caret not yet placed inside a drawn
+block has its source shown before the motion (`revealCaretBlock`). Rendered widgets, including one the caret
 starts on, keep the dependency's existing behavior.
 
 Inside a table cell, normal-mode vertical boundary hops ignore counts and the
@@ -151,6 +151,6 @@ bare `123` all move to line N. Stock keymap / `defaultExCommandMap` match
 Obsidian's engine (1.14.4; a static read of 1.15.0's `vim.js` on 2026-11-21 finds
 the same 164 key mappings and 37 ex commands). vim-core also maps `gc`
 (toggle comment), which Obsidian's vim.js does not have; `comment-operator.ts`
-unmaps it, so `gc` does nothing, as in Obsidian. Lumiere keeps its note-oriented overlays (za/zc/zo folds,
+unmaps it, so `gc` does nothing, as in Obsidian. VSCodian keeps its note-oriented overlays (za/zc/zo folds,
 Ctrl+[ outdent, IME key routing, table motions). Deferred: Neovim, VSCodeVim-only
 commands, community Obsidian vimrc plugins.

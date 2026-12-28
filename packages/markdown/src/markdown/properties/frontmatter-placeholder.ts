@@ -7,11 +7,9 @@ import { skeletonMarkup, skeletonSheet } from "./frontmatter-skeleton";
  * not import the properties plugin. Reserves near the expanded sheet height
  * until the real Properties widget mounts so the heading does not jump.
  */
-const TEXT = 14;
-const LINE = TEXT * 1.5;
-const VALUE_MIN = TEXT * 1.75 + 4;
-const ROW = VALUE_MIN;
-const ROW_GAP = 3;
+const LINE = 22;
+const ROW = LINE + 8;
+const ROW_GAP = 2;
 const HEADING = LINE + 8;
 const ADD_BUTTON = 8 + 8 + LINE;
 const SHEET_PADDING = 8 + 32;
@@ -106,9 +104,12 @@ export function frontmatterPlaceholderHeight(
 /** `  key:` or `- key:` under a row: the row's value is a nested mapping. */
 const NESTED_KEY = /^(?:[ \t]+(?:-[ \t]+)?|-[ \t]+)[^\s#:'"-][^:]*:(?:[ \t]|$)/;
 
-/** Same row limits as the long-text editor, up to its CSS maximum. */
-export function yamlFieldHeight(lines: number): number {
-  return Math.min(240, 76 + Math.max(0, lines - 3) * LINE);
+/** `--property-value-max-height` in properties.css: a longer value scrolls. */
+export const PROPERTY_VALUE_MAX_HEIGHT = 140;
+
+/** A JSON value or YAML draft of `lines` lines, up to its CSS maximum. */
+export function codeValueHeight(lines: number): number {
+  return Math.min(PROPERTY_VALUE_MAX_HEIGHT, lines * LINE + 8);
 }
 
 /** Nonempty flow collections add a line at each end, commas separate items. */
@@ -158,8 +159,10 @@ function rowHeights(body: string): number[] {
   }
   return rows.map((row) => {
     if (row.yaml) {
-      return yamlFieldHeight(row.lines + 1);
+      return codeValueHeight(row.lines + 1);
     }
-    return row.json ? Math.max(ROW, (row.lines + row.json) * LINE + 8) : ROW;
+    return row.json
+      ? Math.max(ROW, codeValueHeight(row.lines + row.json))
+      : ROW;
   });
 }

@@ -55,7 +55,7 @@ function startRoot(selected: readonly Plugin[]) {
   root.provide("extensionContext", context as never);
   root.provide("outputChannel", log as never);
   root.provide("pdfVaults", {
-    sources: async () => undefined,
+    linksTo: async () => ({ notes: [] }),
     onChange: () => () => {},
   });
   // The composition root's Outline view, with no rows: plugins only attach to it here.
@@ -67,7 +67,6 @@ function startRoot(selected: readonly Plugin[]) {
       setMessage() {},
       reveal: async () => {},
       expand: async () => {},
-      collapse: async () => {},
       collapseAll: async () => {},
       onVisibilityChanged: () => () => {},
       dispose() {},
@@ -127,10 +126,9 @@ for (const plugin of plugins) {
 test("catalog: the whole catalog starts and stops without leaving a registration", async () => {
   const registered = await startAndStop(plugins);
   for (const kind of [
-    "customEditor:lumiere.pdf.viewer",
-    "command:lumiere.pdf.copyLinkForAgent",
-    "command:vscodeEmbedPdf.bridge.envelope",
-    "command:lumiere.pdf.copyMcpSetup",
+    "customEditor:vscodian.pdf.viewer",
+    "command:vscodian.pdf.copyLinkForAgent",
+    "command:vscodian.pdf.copyMcpSetup",
   ]) {
     assert.ok(registered.includes(kind), kind);
   }

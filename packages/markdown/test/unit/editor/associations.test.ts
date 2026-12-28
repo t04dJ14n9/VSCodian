@@ -4,25 +4,25 @@ import { createRoot } from "@workshop/core";
 import {
   registerMarkdownAssociation,
   useForMarkdownInWorkspace,
-  withMarkdownLumiere,
+  withMarkdownVSCodian,
 } from "../../../src/plugins/editor/associations";
 import { MARKDOWN_WORKSPACE_EDITOR_KEY } from "../../../src/shared/editor-provider";
 import { provideHostServices } from "../../../src/shared/host";
 import { fakeHost } from "../../support/vscode-fake";
 
-test("Markdown patterns open in Lumiere directly; other associations stay", () => {
+test("Markdown patterns open in VSCodian directly; other associations stay", () => {
   assert.deepEqual(
-    withMarkdownLumiere({ "*.pdf": "pdf.preview", "*.md": "default" }),
+    withMarkdownVSCodian({ "*.pdf": "pdf.preview", "*.md": "default" }),
     {
       "*.pdf": "pdf.preview",
-      "*.md": "lumiere.markdown.editor",
-      "*.markdown": "lumiere.markdown.editor",
+      "*.md": "vscodian.markdown.editor",
+      "*.markdown": "vscodian.markdown.editor",
     },
   );
   for (const malformed of [undefined, null, [], "x", { "*.txt": 3 }]) {
-    assert.deepEqual(withMarkdownLumiere(malformed), {
-      "*.md": "lumiere.markdown.editor",
-      "*.markdown": "lumiere.markdown.editor",
+    assert.deepEqual(withMarkdownVSCodian(malformed), {
+      "*.md": "vscodian.markdown.editor",
+      "*.markdown": "vscodian.markdown.editor",
     });
   }
 });
@@ -58,14 +58,14 @@ function harness(initial: unknown) {
   return { host, writes, messages, errors, storage };
 }
 
-test("the workspace command records Lumiere and opens Markdown in it directly", async () => {
+test("the workspace command records VSCodian and opens Markdown in it directly", async () => {
   const h = harness({ "*.pdf": "pdf.preview" });
   await useForMarkdownInWorkspace(h.host);
   assert.deepEqual(h.writes, [
     {
       "*.pdf": "pdf.preview",
-      "*.md": "lumiere.markdown.editor",
-      "*.markdown": "lumiere.markdown.editor",
+      "*.md": "vscodian.markdown.editor",
+      "*.markdown": "vscodian.markdown.editor",
     },
   ]);
   assert.deepEqual([...h.storage.values()], [true]);
@@ -98,40 +98,22 @@ function activate(t: test.TestContext, h: ReturnType<typeof harness>) {
   return root.settled();
 }
 
-test("activation moves Lumiere's text-editor route to the direct association", async (t) => {
-  const h = harness({
-    "*.pdf": "pdf.preview",
-    "*.md": "default",
-    "*.markdown": "default",
-  });
-  h.storage.set(MARKDOWN_WORKSPACE_EDITOR_KEY, true);
-  await activate(t, h);
-  assert.deepEqual(h.writes, [
-    {
-      "*.pdf": "pdf.preview",
-      "*.md": "lumiere.markdown.editor",
-      "*.markdown": "lumiere.markdown.editor",
-    },
-  ]);
-  assert.deepEqual(h.messages, [], "migration is silent");
-});
-
-test("activation migrates a workspace that only routes *.md through text", async (t) => {
-  const h = harness({ "*.md": "default" });
-  h.storage.set(MARKDOWN_WORKSPACE_EDITOR_KEY, true);
-  await activate(t, h);
-  assert.deepEqual(h.writes, [
-    {
-      "*.md": "lumiere.markdown.editor",
-      "*.markdown": "lumiere.markdown.editor",
-    },
-  ]);
-});
-
-test("activation leaves a text association Lumiere did not write", async (t) => {
+test("activation keeps a text association chosen after the workspace command", async (t) => {
   for (const initial of [
     { "*.md": "default" },
-    { "*.md": "lumiere.markdown.editor" },
+    { "*.md": "default", "*.markdown": "default" },
+  ]) {
+    const h = harness(initial);
+    h.storage.set(MARKDOWN_WORKSPACE_EDITOR_KEY, true);
+    await activate(t, h);
+    assert.deepEqual(h.writes, [], JSON.stringify(initial));
+  }
+});
+
+test("activation leaves a text association VSCodian did not write", async (t) => {
+  for (const initial of [
+    { "*.md": "default" },
+    { "*.md": "vscodian.markdown.editor" },
   ]) {
     const h = harness(initial);
     await activate(t, h);

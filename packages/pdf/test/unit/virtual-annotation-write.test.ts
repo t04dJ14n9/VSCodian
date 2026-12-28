@@ -77,7 +77,7 @@ async function providerWorkspace(
       }
     },
   });
-  const parent = join(root, ".lumiere/pdf-annotations");
+  const parent = join(root, ".vscodian/pdf-annotations");
   const file = join(parent, hash + ".json");
   await fs.mkdir(parent, { recursive: true });
   const replace = (disk: string | undefined, written: string | undefined) =>
@@ -90,8 +90,9 @@ async function providerWorkspace(
 
 test("a persistent provider recovers an abandoned lock", async (t) => {
   const { file, replace } = await providerWorkspace(t);
-  await fs.writeFile(file + ".lock", "");
-  await fs.utimes(file + ".lock", new Date(0), new Date(0));
+  // Taken at time 0, so its lease is long over.
+  const owner = "0-1-00-00000000-0000-0000-0000-000000000000";
+  await fs.mkdir(join(file + ".lock", owner), { recursive: true });
   assert.equal(await replace(undefined, "new"), false);
   assert.equal(await replace(undefined, "new"), true);
   assert.equal(await fs.readFile(file, "utf8"), "new");
@@ -122,7 +123,7 @@ for (const written of ["paused write", undefined]) {
     const isFile = (path: string) =>
       path
         .replaceAll("\\", "/")
-        .endsWith(`/.lumiere/pdf-annotations/${hash}.json`);
+        .endsWith(`/.vscodian/pdf-annotations/${hash}.json`);
     const { file, replace } = await providerWorkspace(t, async (from, to) => {
       if (first && (isFile(from) || isFile(to))) {
         first = false;

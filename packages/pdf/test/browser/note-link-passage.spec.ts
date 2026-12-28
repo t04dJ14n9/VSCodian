@@ -65,7 +65,7 @@ async function reportEndingWith(page: Page, tail: string) {
   return (await lastReport(page))!;
 }
 
-/** The link a note holds, read as Lumiere's note readers read it. */
+/** The link a note holds, read as VSCodian's note readers read it. */
 function readLink(markdown: string) {
   const [link] = nativeLinks(markdown).filter(({ href }) =>
     href.includes(".pdf#"),
@@ -118,7 +118,7 @@ async function overlayLines(page: Page, pageNumber: number) {
 test("a long selection is linked by its two ends, and the link paints that passage, not the earlier one it starts like", async ({
   page,
 }) => {
-  await openView(page, {}, "slim", "&pdf=passage.pdf");
+  await openView(page, {}, "&pdf=passage.pdf");
   const at = await pagePoint(page, 1);
   // From the start of line 6 to the end of line 8.
   await selectText(
@@ -133,7 +133,7 @@ test("a long selection is linked by its two ends, and the link paints that passa
 
   // Line 1 opens with the same five words, so the start grew by one.
   expect(copied).toContain(
-    "[p. 1](/papers/passage.pdf#page=1:~:text=" +
+    "[p. 1](/papers/passage.pdf#page=1&%3A~%3Atext=" +
       "Attention%20is%20all%20you%20need.%20Multi%2Dhead," +
       "from%20different%20subspaces.%20With%20a)",
   );
@@ -170,7 +170,7 @@ test("a long selection is linked by its two ends, and the link paints that passa
 test("a selection across two pages is one link per page, each with its own page's words", async ({
   page,
 }) => {
-  await openView(page, { pageLayout: "spread" }, "slim", "&pdf=passage.pdf");
+  await openView(page, { pageLayout: "spread" }, "&pdf=passage.pdf");
   const from = await pagePoint(page, 1);
   const to = await pagePoint(page, 2);
   // From the start of page 1's line 6 to the end of page 2's line 1.
@@ -188,10 +188,10 @@ test("a selection across two pages is one link per page, each with its own page'
     "> Attention is all you need. Multi-head attention allows the model to " +
       "jointly attend to information from different subspaces. With a " +
       "single head, averaging inhibits this. The cost\n\n" +
-      "[p. 1](/papers/passage.pdf#page=1:~:text=" +
+      "[p. 1](/papers/passage.pdf#page=1&%3A~%3Atext=" +
       "Attention%20is%20all%20you%20need.%20Multi%2Dhead," +
       "from%20different%20subspaces.%20With%20a), " +
-      "[p. 2](/papers/passage.pdf#page=2:~:text=" +
+      "[p. 2](/papers/passage.pdf#page=2&%3A~%3Atext=" +
       "single%20head%2C%20averaging%20inhibits%20this.%20The%20cost)\n",
   );
 });
@@ -215,7 +215,6 @@ async function openAt(page: Page, fragment: string) {
   await openView(
     page,
     {},
-    "slim",
     `&pdf=passage.pdf&goto=${encodeURIComponent(JSON.stringify(location))}`,
   );
 }
@@ -240,45 +239,37 @@ const LINK = formatPdfDeepLink("papers/passage.pdf", {
   page: 1,
   text: OPENED,
 });
-const SPEC_FORM = LINK.slice(LINK.indexOf("#") + 1);
-const OLD_FORM = SPEC_FORM.replace(":~:", "#:~:");
+const FRAGMENT = LINK.slice(LINK.indexOf("#") + 1);
 
-for (const [name, fragment] of [
-  ["the spec form", SPEC_FORM],
-  ["the form older links have, with a second #", OLD_FORM],
-] as const) {
-  test(`a link in ${name} opens the PDF with its passage in view, near the top, flashed`, async ({
-    page,
-  }) => {
-    expect(fragment).toContain(":~:text=Attention%20is%20all%20you%20need.");
-    await openAt(page, fragment);
-    // Three lines, flashed one box each, all inside the window.
-    await expect(page.locator(".location-highlight")).toHaveCount(3);
-    await expect
-      .poll(async () => {
-        const { area, lines } = await flashedLines(page);
-        return lines.every(
-          ({ top, bottom }) => top >= area.top && bottom <= area.bottom,
-        );
-      })
-      .toBe(true);
-    const { area, lines } = await flashedLines(page);
-    // The first line sits in the upper part, where a box link puts it.
-    expect(lines[0]!.top - area.top).toBeLessThan(
-      0.4 * (area.bottom - area.top),
-    );
-    expect(lines[0]!.top).toBeGreaterThanOrEqual(area.top);
-    // And the page really did move: the page's own top is above the window.
-    const top = await page.evaluate(
-      () =>
-        document
-          .querySelector('.page[data-page-index="0"]')!
-          .getBoundingClientRect().top -
-        document.querySelector(".viewport")!.getBoundingClientRect().top,
-    );
-    expect(top).toBeLessThan(-100);
-  });
-}
+test("a link with a text directive opens the PDF with its passage in view, near the top, flashed", async ({
+  page,
+}) => {
+  expect(FRAGMENT).toContain(":~:text=Attention%20is%20all%20you%20need.");
+  await openAt(page, FRAGMENT);
+  // Three lines, flashed one box each, all inside the window.
+  await expect(page.locator(".location-highlight")).toHaveCount(3);
+  await expect
+    .poll(async () => {
+      const { area, lines } = await flashedLines(page);
+      return lines.every(
+        ({ top, bottom }) => top >= area.top && bottom <= area.bottom,
+      );
+    })
+    .toBe(true);
+  const { area, lines } = await flashedLines(page);
+  // The first line sits in the upper part, where a box link puts it.
+  expect(lines[0]!.top - area.top).toBeLessThan(0.4 * (area.bottom - area.top));
+  expect(lines[0]!.top).toBeGreaterThanOrEqual(area.top);
+  // And the page really did move: the page's own top is above the window.
+  const top = await page.evaluate(
+    () =>
+      document
+        .querySelector('.page[data-page-index="0"]')!
+        .getBoundingClientRect().top -
+      document.querySelector(".viewport")!.getBoundingClientRect().top,
+  );
+  expect(top).toBeLessThan(-100);
+});
 
 test("the same page opened by its number alone leaves the passage below the fold", async ({
   page,

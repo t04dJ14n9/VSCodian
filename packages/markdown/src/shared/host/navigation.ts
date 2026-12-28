@@ -33,21 +33,25 @@ export type OpenPlace = "here" | "tab" | "side";
 
 /**
  * How the destination takes the reader's attention. `preserveFocus` opens it
- * without moving the keyboard focus to it (VS Code's own option of that name);
- * hosts with no tabs of their own ignore it.
+ * without moving the keyboard focus to it (VS Code's own option of that name).
  */
 export interface OpenOptions {
-  preserveFocus?: boolean;
+  preserveFocus?: boolean | undefined;
   /**
    * Open the file in a text editor even where a viewer of its own would show
    * it (an HTML file, in VS Code's Integrated Browser). Other files open as they do.
    */
   asText?: boolean;
+  /**
+   * A link in a note: a PDF it opens `here` is shown where it already is, else
+   * in a group that shows a PDF, so one PDF has one tab.
+   */
+  fromLink?: boolean | undefined;
 }
 
 /** Opening notes, links and locations in VS Code. */
 export interface Navigation {
-  begin?(): NavigationIntent;
+  begin(): NavigationIntent;
   registerReveal(panel: RevealPanel): Disposer;
   /** VS Code's document link provider for notes opened as text. */
   registerNativeLinks(): Disposer;

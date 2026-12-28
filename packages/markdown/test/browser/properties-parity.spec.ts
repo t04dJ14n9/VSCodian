@@ -98,10 +98,7 @@ test("Properties inline widgets, pending rows, pill keys and shared presentation
   await expect(pending.locator("input")).toBeFocused();
   expect(await page.evaluate(() => window.harness.text)).toBe(beforePending);
   await pending.locator("input").fill("st");
-  await expect(pending.locator('[role="option"]')).toHaveText([
-    "status",
-    "list",
-  ]);
+  await expect(pending.locator('[role="option"]')).toHaveText(["status"]);
   await page.keyboard.press("Enter");
   await expect(row("status").locator("[data-property-input]")).toBeFocused();
   await expect
@@ -236,13 +233,20 @@ Body`,
     "resource": "https://docs.kernel.org/networking/index.html",
     "author": "Linux kernel contributors"
   }`);
+  // Long lines wrap; lines past the height limit scroll into view.
   expect(
-    await json.evaluate(
-      (element) =>
-        element.scrollWidth <= element.clientWidth &&
-        element.scrollHeight <= element.clientHeight,
-    ),
-  ).toBe(true);
+    await json.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const box = element.getBoundingClientRect();
+      return {
+        wraps: element.scrollWidth <= element.clientWidth,
+        height: box.height,
+        showsEnd: text.getBoundingClientRect().bottom <= box.bottom,
+      };
+    }),
+  ).toEqual({ wraps: true, height: 140, showsEnd: true });
 });
 
 test("tag and list pill labels have room for descenders", async ({ page }) => {

@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { withSheetWindow } from "../../../test/support/sheet-window";
-import { propertyChanges } from "../../markdown/properties";
+import { frontmatter, propertyChanges } from "../../markdown/properties";
 import { renderProperties } from "./sheet-html";
 import { sanitize } from "./sanitize";
 import {
@@ -12,6 +13,7 @@ import {
 } from "../../../test/support/property-dom";
 import { bindPropertyFields } from "./fields";
 import { bindPropertyLists } from "./lists";
+import { bindRowName } from "./row-name";
 
 for (const source of ["current", "embedded-note"]) {
   test(`property fields only enable editing for the owning ${source} source`, (t) => {
@@ -81,8 +83,12 @@ function bindJsonProperty(source: string) {
     openMenu: () => () => {},
     propertyEditor: {
       source: "current",
-      set: (_, key, value, yaml) => {
-        const changes = propertyChanges(source, {
+      currentSource: () => result,
+      set: (expectedRaw, key, value, yaml) => {
+        if (expectedRaw !== frontmatter(result)?.raw) {
+          return false;
+        }
+        const changes = propertyChanges(result, {
           type: "set",
           key,
           value,
@@ -91,9 +97,9 @@ function bindJsonProperty(source: string) {
         assert.ok(changes);
         const change = changes[0]!;
         result =
-          source.slice(0, change.from) +
+          result.slice(0, change.from) +
           change.insert +
-          source.slice(change.to);
+          result.slice(change.to);
         return true;
       },
     },
@@ -102,7 +108,13 @@ function bindJsonProperty(source: string) {
   assert.equal(container.querySelector("textarea"), null);
   assert.ok(container.querySelector('[data-property-type="json"]'));
   assert.ok(container.querySelector('[data-property-type][title="JSON"]'));
-  return { display, result: () => result };
+  return {
+    display,
+    result: () => result,
+    rewrite: (from: string, to: string) => {
+      result = result.replace(from, to);
+    },
+  };
 }
 
 test("JSON opens on demand, cancels with Escape and commits on blur", () => {
@@ -131,6 +143,153 @@ test("JSON opens on demand, cancels with Escape and commits on blur", () => {
     field.blur();
     assert.equal(result(), "---\nsources:\n  - id: a\n  - id: c\n---\n");
   });
+});
+
+test("a refused JSON draft says where it is wrong, and follows the typing from then on", () => {
+  withSheetWindow((window) => {
+    const { display } = bindJsonProperty("---\nsources: [{id: a}]\n---\n");
+    display.focus();
+    const field = document.querySelector("textarea")!;
+    const problem = () =>
+      document.querySelector(".property-code-problem")?.textContent ?? "";
+    const type = (text: string) => {
+      field.value = text;
+      field.dispatchEvent(new window.Event("input"));
+    };
+    type("[\n  bad\n]");
+    assert.equal(problem(), "", "nothing while the draft is being typed");
+    field.dispatchEvent(
+      new window.KeyboardEvent("keydown", { key: "Enter", ctrlKey: true }),
+    );
+    assert.match(problem(), /^Line 2, column 3: /);
+    assert.equal(field.getAttribute("aria-invalid"), "true");
+    const note = document.getElementById(
+      field.getAttribute("aria-describedby")!,
+    )!;
+    assert.equal(note.getAttribute("role"), "alert", "the refusal is said");
+    assert.equal(field.selectionStart, field.value.indexOf("bad"));
+    type("[\n  1,\n  worse\n]");
+    assert.match(problem(), /^Line 3, column 3: /);
+    assert.equal(note.hasAttribute("role"), false, "each key is not");
+    type("[1]");
+    assert.equal(problem(), "");
+    assert.equal(field.hasAttribute("aria-invalid"), false);
+    assert.equal(field.hasAttribute("aria-describedby"), false);
+    assert.equal(
+      document.querySelector("[data-property-invalid]"),
+      null,
+      "the box loses its mark with the reason",
+    );
+  });
+});
+
+for (const { changed, from, to, isSaved } of [
+  { changed: "another property", from: "Old", to: "New", isSaved: true },
+  {
+    changed: "the property itself",
+    from: "id: a",
+    to: "id: z",
+    isSaved: false,
+  },
+]) {
+  test(`a refused JSON draft, mended after ${changed} changed, is ${isSaved ? "saved" : "refused again"}`, () => {
+    withSheetWindow((window) => {
+      const { display, result, rewrite } = bindJsonProperty(
+        "---\nsources: [{id: a}]\ntitle: Old\n---\n",
+      );
+      display.focus();
+      const field = document.querySelector("textarea")!;
+      const commit = (text: string) => {
+        field.focus();
+        field.value = text;
+        field.dispatchEvent(new window.Event("input"));
+        field.blur();
+      };
+      commit("[1,]");
+      rewrite(from, to);
+      const changedNote = result();
+      commit("[1]");
+      assert.equal(
+        result(),
+        isSaved ? "---\nsources:\n  - 1\ntitle: New\n---\n" : changedNote,
+      );
+      assert.equal(
+        document.querySelector(".property-code-problem")?.textContent,
+        isSaved ? undefined : "The property changed. Reopen it and try again.",
+      );
+    });
+  });
+}
+
+test("pressing the scrollbar of a long JSON value does not open its editor", () => {
+  withSheetWindow((window) => {
+    const { display } = bindJsonProperty("---\nsources: [{id: a}]\n---\n");
+    Object.defineProperties(display, {
+      clientWidth: { value: 200 },
+      clientHeight: { value: 140 },
+      scrollHeight: { value: 900 },
+    });
+    const press = (offsetX: number) => {
+      const event = new window.MouseEvent("mousedown", { cancelable: true });
+      Object.defineProperty(event, "offsetX", { value: offsetX });
+      return display.dispatchEvent(event);
+    };
+    assert.equal(press(205), false, "the scrollbar takes no focus");
+    assert.equal(press(50), true, "the text does");
+  });
+});
+
+test("dragging over a JSON value opens its editor with the same text selected", () => {
+  withSheetWindow((window) => {
+    const { display } = bindJsonProperty('---\nsources: [{id: "one"}]\n---\n');
+    const text = display.textContent ?? "";
+    const mouse = (type: string) =>
+      display.dispatchEvent(
+        new window.MouseEvent(type, { bubbles: true, cancelable: true }),
+      );
+    /** The text node that holds the character at `at`, and where in it. */
+    const nodeAt = (at: number): [Node, number] => {
+      const nodes = document.createTreeWalker(display, 4);
+      while (nodes.nextNode()) {
+        const { length } = nodes.currentNode as Text;
+        if (at <= length) {
+          return [nodes.currentNode, at];
+        }
+        at -= length;
+      }
+      throw new Error("past the text");
+    };
+    const drag = (from: number, to: number) => {
+      mouse("mousedown");
+      display.focus();
+      // The editor in its place would end the drag.
+      assert.equal(display.hidden, false);
+      document.getSelection()!.setBaseAndExtent(...nodeAt(from), ...nodeAt(to));
+      mouse("mouseup");
+      mouse("click");
+      const field = document.querySelector("textarea")!;
+      assert.equal(document.activeElement, field);
+      const { selectionStart, selectionEnd } = field;
+      field.blur();
+      return field.value.slice(selectionStart, selectionEnd);
+    };
+    const at = text.indexOf("one");
+    assert.equal(drag(at, at + 3), "one");
+    // From right to left too, and a plain press selects nothing.
+    assert.equal(drag(at + 3, at), "one");
+    assert.equal(drag(at, at), "");
+  });
+});
+
+test("selected JSON is read above the selection's colour, whatever the theme's", () => {
+  const css = readFileSync(
+    new URL("./properties.css", import.meta.url),
+    "utf8",
+  );
+  const rule = /\n\.property-code-paint \{([^}]*)\}/.exec(css)?.[1] ?? "";
+  // The coloured text lies over the textarea, whose selection may be opaque.
+  assert.match(rule, /z-index: 1;/);
+  assert.match(rule, /pointer-events: none;/);
 });
 
 test("editing a sibling in YAML keeps the exact integer from the source", () => {
@@ -211,3 +370,164 @@ for (const body of [
     });
   });
 }
+
+for (const key of ["Enter", "Escape"]) {
+  test(`${key} on a property checkbox returns focus to its row without toggling`, () => {
+    withSheetWindow((window) => {
+      const source = "---\ndone: false\n---\n";
+      const container = document.body;
+      container.innerHTML = sanitize(renderProperties(source));
+      let writes = 0;
+      bindPropertyFields(container, source, {
+        source: "current",
+        copy() {},
+        openMenu: () => () => {},
+        propertyEditor: {
+          source: "current",
+          set: () => {
+            writes++;
+            return true;
+          },
+        },
+      });
+      const box = container.querySelector<HTMLInputElement>(
+        'input[type="checkbox"]',
+      )!;
+      box.focus();
+      const press = new window.KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      box.dispatchEvent(press);
+      assert.equal(press.defaultPrevented, true);
+      assert.equal(
+        document.activeElement,
+        container.querySelector('[data-property-row="done"]'),
+      );
+      assert.equal(writes, 0);
+    });
+  });
+}
+
+test("invalid properties offer Show source, which opens the text editor", () => {
+  withSheetWindow(() => {
+    const source = "---\ntitle: [unclosed\n---\nbody";
+    const container = document.body;
+    container.innerHTML = sanitize(renderProperties(source));
+    const actions: string[] = [];
+    bindPropertyFields(container, source, {
+      source: "current",
+      copy() {},
+      openMenu: () => () => {},
+      propertyEditor: {
+        source: "current",
+        set: () => false,
+        action: (action) => actions.push(action),
+      },
+    });
+    const button = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "Show source",
+    )!;
+    button.click();
+    assert.deepEqual(actions, ["toggleTextEditor"]);
+  });
+});
+
+for (const { field, selector } of [
+  { field: "a text value", selector: '[data-property-input="title"]' },
+  { field: "a number", selector: '[data-property-input="count"]' },
+  { field: "a list's new item", selector: "[data-property-list-input]" },
+  { field: "a property name", selector: '[data-property-name="title"]' },
+]) {
+  test(`Escape in ${field} returns focus to the property row, not the body`, () => {
+    withSheetWindow((window) => {
+      const source = "---\ntitle: a\ncount: 1\nitems: [x]\n---\n";
+      const container = document.body;
+      container.innerHTML = sanitize(renderProperties(source));
+      let leftForBody = 0;
+      const propertyEditor = {
+        source: "current",
+        set: () => true,
+        focusBody: () => leftForBody++,
+      };
+      const context = {
+        source: "current",
+        copy() {},
+        openMenu: () => () => {},
+        propertyEditor,
+      };
+      bindPropertyFields(container, source, context);
+      bindPropertyLists(container, source, context);
+      const row = container.querySelector<HTMLElement>(
+        '[data-property-row="title"]',
+      )!;
+      bindRowName(row, "title", propertyEditor, {
+        apply: () => true,
+        current: () => frontmatter(source),
+      });
+      const input = container.querySelector<HTMLElement>(selector)!;
+      input.focus();
+      input.dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+      assert.equal(
+        document.activeElement,
+        input.closest("[data-property-row]"),
+      );
+      assert.equal(leftForBody, 0);
+    });
+  });
+}
+
+/** Type `text` as a new item of `key`, or over its second item, and press Enter. */
+function enterItem(key: string, text: string, over?: "second") {
+  let written: unknown;
+  withSheetWindow((window) => {
+    Object.assign(globalThis, { CSS: { escape: (name: string) => name } });
+    const source = `---\n${key}: [a, b]\n---\n`;
+    const container = document.body;
+    container.innerHTML = sanitize(renderProperties(source));
+    bindPropertyLists(container, source, {
+      source: "current",
+      copy() {},
+      openMenu: () => () => {},
+      propertyEditor: {
+        source: "current",
+        set: (_header, _key, value) => {
+          written = value;
+          return true;
+        },
+      },
+    });
+    const press = (target: HTMLElement) =>
+      target.dispatchEvent(
+        new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      );
+    let input: HTMLElement;
+    if (over) {
+      press(container.querySelector<HTMLElement>('[data-property-chip="1"]')!);
+      input = container.querySelector("[data-property-chip-edit]")!;
+      (input as HTMLInputElement).value = text;
+    } else {
+      input = container.querySelector("[data-property-list-input]")!;
+      input.textContent = text;
+    }
+    press(input);
+  });
+  Reflect.deleteProperty(globalThis, "CSS");
+  return written;
+}
+
+test("a plain list takes an item it already holds, added or edited", () => {
+  assert.deepEqual(enterItem("items", "a"), ["a", "b", "a"]);
+  assert.deepEqual(enterItem("cssclasses", "a"), ["a", "b", "a"]);
+  assert.deepEqual(enterItem("items", "a", "second"), ["a", "a"]);
+});
+
+test("tags and aliases still refuse an item they already hold", () => {
+  for (const key of ["tags", "aliases", "Tags"]) {
+    assert.equal(enterItem(key, "a"), undefined, key);
+    assert.equal(enterItem(key, "a", "second"), undefined, key);
+  }
+});
