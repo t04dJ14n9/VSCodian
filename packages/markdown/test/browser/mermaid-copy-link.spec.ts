@@ -34,7 +34,9 @@ async function select(
         selected = await page.evaluate(
           ({ text, through }) => {
             const nodes = [
-              ...document.querySelectorAll(".cm-content svg .node"),
+              ...document.querySelectorAll(
+                ".cm-content svg .node, .cm-content svg .mindmap-node",
+              ),
             ];
             const squash = (value: string | null | undefined) =>
               (value ?? "").replace(/\s+/gu, "");

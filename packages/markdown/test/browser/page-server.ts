@@ -6,7 +6,10 @@ export async function servePage(page: Page, html: string): Promise<void> {
   await page.route("http://editor.test/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/") {
-      await route.fulfill({ contentType: "text/html", body: html });
+      await route.fulfill({
+        contentType: "text/html; charset=utf-8",
+        body: html,
+      });
       return;
     }
     const target = path.resolve("." + decodeURIComponent(url.pathname));

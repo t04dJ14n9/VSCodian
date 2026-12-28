@@ -16,6 +16,12 @@ import { escapeLabelAngles } from "./label-angles";
 import { sourceHasMath } from "./label-source";
 import { showMermaidGuard, showMathAllow } from "./math-allow";
 import { mermaidTransaction } from "./mermaid-session";
+import type { RenderResult as MermaidRenderResult } from "mermaid";
+import {
+  mountMermaidHtmlLabels,
+  registerMermaidExtensions,
+  setMermaidMathAllowed,
+} from "./mermaid-extensions";
 import {
   readMermaidPalette,
   mermaidConfiguration,
@@ -114,6 +120,8 @@ export class DiagramRenderer {
       onSvg: (svg) => {
         fence.element.removeAttribute(RENDER_PENDING_ATTRIBUTE);
         fence.element.innerHTML = svg;
+        // Mermaid 13 hands HTML labels over as placeholders in the SVG string.
+        mountMermaidHtmlLabels(fence.element);
         fence.element.setAttribute("aria-label", t("Mermaid diagram"));
         if (this.openLink) {
           wireMermaidInternalLinks(
@@ -202,45 +210,51 @@ export class DiagramRenderer {
     // Trust enables HTML labels, not loose Mermaid security or unsanitized output.
     const { trusted, palette } = appearance;
     const configuration = mermaidConfiguration(palette, trusted);
+    await registerMermaidExtensions(mermaid);
+    // Label math is drawn only for an allowed vault, as on Mermaid 12's HTML-label path.
+    setMermaidMathAllowed(trusted);
     if (initialize) {
       mermaid.initialize(configuration);
     }
     const stage = createMermaidStagingElement();
-    let isSankey = false;
     try {
-      const diagramType = mermaid.detectType(noteSource);
+      // Mermaid 13's detectType refuses a source over maxTextSize itself.
+      const diagramType = detectDiagramType(mermaid, noteSource);
       // Mermaid drops a label's `<h_t, k_t>` as an unknown tag; only its copy
       // of the source is rewritten, the cache key and the note keep the text.
-      const source = escapeLabelAngles(noteSource, diagramType, trusted);
-      isSankey = diagramType === "sankey";
+      const source =
+        diagramType === undefined
+          ? noteSource
+          : escapeLabelAngles(noteSource, diagramType, trusted);
       const id = `${this.prefix}-${++this.sequence}`;
-      const limit = mermaid.mermaidAPI.getSiteConfig().maxTextSize ?? 50_000;
-      // Raw length bounds cleaned length. For larger raw documents, only the
-      // ordinary guarded renderer may decide whether the cleaned CSV fits.
-      let result =
-        isSankey && source.length > limit
-          ? await mermaid.render(id, source, stage)
-          : undefined;
-      if (!result || result.diagramType === "sankey") {
-        if (isSankey) {
-          // Bars have no outline: each node takes the next category color.
-          const nodeColors = await defaultSankeyNodeColors(
-            mermaid,
-            source,
-            categoryColors(palette),
-          );
-          mermaid.mermaidAPI.updateSiteConfig({ sankey: { nodeColors } });
-        }
+      let result: MermaidRenderResult | undefined;
+      let isSankey = diagramType === "sankey";
+      if (diagramType === undefined) {
+        // Raw length bounds cleaned length. For larger raw documents, only the
+        // ordinary guarded renderer may decide whether the cleaned CSV fits.
+        result = await mermaid.render(id, source, stage);
+        isSankey = result.diagramType === "sankey";
+      }
+      if (isSankey) {
+        // Bars have no outline: each node takes the next category color. The
+        // defaults go in as per-call config, which the diagram's own front
+        // matter and directives still override, and which no later render sees.
+        const nodeColors = await defaultSankeyNodeColors(
+          mermaid,
+          source,
+          categoryColors(palette),
+        );
+        result = await mermaid.render(id, source, {
+          id,
+          config: { sankey: { nodeColors } },
+        });
+      } else if (!result) {
         result = await mermaid.render(id, source, stage);
       }
       // Keep <foreignObject> whatever the trust: journey sections and event
       // modeling boxes draw their labels there even with htmlLabels off. DOMPurify still strips active content inside it.
-      // `$$...$$` is KaTeX's MathML in an HTML label, so MathML is kept once the
-      // vault is allowed, and only then.
-      const keep = {
-        allowForeignObject: true,
-        ...(trusted ? { allowMathMl: true } : {}),
-      };
+      // Math is drawn as SVG paths, so no MathML profile is needed for it.
+      const keep = { allowForeignObject: true };
       if (this.sanitize) {
         return this.sanitize(result.svg, keep);
       }
@@ -249,11 +263,27 @@ export class DiagramRenderer {
         : result.svg;
     } finally {
       stage?.remove();
-      if (isSankey) {
-        // Do not leak per-diagram nodes/directives into the next render.
-        mermaid.initialize(configuration);
-      }
     }
+  }
+}
+
+/**
+ * The diagram type, or `undefined` when the source is over Mermaid's text-size
+ * limit: Mermaid 13's `detectType` throws `LIMIT` for it, and the ordinary
+ * render then decides, after cleaning comments and front matter, whether the
+ * diagram fits (and reports the limit if it does not).
+ */
+function detectDiagramType(
+  mermaid: { detectType(source: string): string },
+  source: string,
+): string | undefined {
+  try {
+    return mermaid.detectType(source);
+  } catch (error) {
+    if ((error as { code?: unknown }).code === "LIMIT") {
+      return undefined;
+    }
+    throw error;
   }
 }
 
