@@ -111,7 +111,6 @@ test("a row the scan cannot read makes the sheet inexact and is drawn as one lin
     "inf: .inf",
     "big: 18446744073709551615",
     "title: A\ntitle: B",
-    "invalid: 2026-13-45",
     "mixed: x\n  - y",
     "tags:\n  -\n  - b",
     '"quoted key": 1',
@@ -127,6 +126,17 @@ test("a row the scan cannot read makes the sheet inexact and is drawn as one lin
     false,
     "an empty sheet is another height",
   );
+});
+
+test("a day the calendar has not is a text row, as in the sheet", () => {
+  assert.deepEqual(valueOf("due: 2026-13-45", "due"), {
+    type: "text",
+    text: "2026-13-45",
+  });
+  assert.deepEqual(valueOf("due: 2026-01-02 10:00", "due"), {
+    type: "datetime",
+    text: "2026-01-02 10:00",
+  });
 });
 
 test("a very long sheet or list draws a bounded skeleton", () => {
@@ -154,6 +164,17 @@ test("the skeleton's chrome is the sheet's own", () => {
   }
 });
 
+test("the skeleton marks a tags row as the sheet does, so its pills look the same", () => {
+  const frontmatter = "tags: [a, b]\naliases: [c]\nrefs: [d]";
+  const mark = /class="property-list multi-select-container is-tags"/g;
+  const sheet = renderProperties(`---\n${frontmatter}\n---\n`, {}, {});
+  assert.equal(sheet.match(mark)?.length, 1);
+  assert.equal(
+    skeletonMarkup(skeletonSheet(frontmatter)).match(mark)?.length,
+    1,
+  );
+});
+
 test("the skeleton is inert and escapes what it draws", () => {
   const markup = skeletonMarkup(
     skeletonSheet('"<img src=x onerror=1>": 1\nt: "<b>&\\"x"\nl: [a<b>]'),
@@ -175,7 +196,8 @@ test("the placeholder floors the height only for a skeleton that may differ from
   assert.equal(exact.minHeight, 0);
   const nested = frontmatterPlaceholder("---\ntitle: A\nn:\n  a: 1\n---\n");
   assert.equal(nested.isExact, false);
-  assert.equal(nested.minHeight, 166);
+  // n's JSON shows as three lines: {, "a": 1, }.
+  assert.equal(nested.minHeight, 214);
 });
 
 test("the skeleton never reaches the YAML runtime", () => {
@@ -245,8 +267,28 @@ test("a collapsed placeholder reserves no more than its heading, and an expanded
   const collapsed = frontmatterPlaceholder(source, true);
   assert.equal(collapsed.minHeight, 0);
   assert.match(collapsed.markup, /is-collapsed/);
-  assert.equal(frontmatterPlaceholderHeight(source, true), 69);
+  assert.equal(frontmatterPlaceholderHeight(source, true), 70);
   const expanded = frontmatterPlaceholder(source);
   assert.equal(expanded.minHeight, frontmatterPlaceholderHeight(source));
-  assert.ok(expanded.minHeight > 69);
+  assert.ok(expanded.minHeight > 70);
+});
+
+test("a nested mapping reserves its pretty-printed JSON lines up to the limit; plain lists keep one row", () => {
+  const scalar = frontmatterPlaceholderHeight(
+    "---\ntitle: A\nsources: x\n---\n",
+  );
+  const nested = (items: string) =>
+    frontmatterPlaceholderHeight(`---\ntitle: A\nsources:\n${items}\n---\n`) -
+    scalar;
+  // Two YAML lines plus a pair of braces and the brackets, at 22px a line and 8px padding, in place of one 30px row.
+  assert.equal(nested("  - id: a\n    title: B"), (2 + 2 + 2) * 22 + 8 - 30);
+  // Ten lines are past the height limit, so the value scrolls.
+  assert.equal(
+    nested("  - id: a\n    title: B\n  - id: c\n    title: D"),
+    140 - 30,
+  );
+  const plain = frontmatterPlaceholderHeight(
+    '---\ntitle: A\nsources:\n  - "RFC 9293: TCP"\n  - https://example.test/a\n---\n',
+  );
+  assert.equal(plain, scalar);
 });

@@ -6,7 +6,7 @@ import { usePagedDragNavigate } from "./paged-drag-navigate";
 import { useSelectionEdgeScroll } from "./selection-edge-scroll";
 import { usePagedWheel } from "./paged-wheel";
 import { useNavigation } from "./navigation";
-import { useShowWithPassage } from "./passage-link";
+import { useShowWithPlace } from "./passage-link";
 import { useOutline } from "./outline";
 import { Page } from "./page";
 import { SidePanel } from "./side-panel/side-panel";
@@ -14,7 +14,6 @@ import { currentViewSettings, useRestorePosition } from "./reading-position";
 import { isFindKey, type ViewChoices } from "../shared/view-settings";
 import { usePagingKeys } from "./paging-input";
 import { useSmoothMotion, useSmoothWheel } from "./smooth-scrolling";
-import { zenToolbarMode } from "../shared/zen";
 import { useZen } from "./zen";
 import { useViewLayout } from "./view-layout";
 import { useExposeStageForTests } from "./test-hook";
@@ -27,13 +26,15 @@ import { useAnnotationSaveSession } from "./annotation-session";
 import { useMarkMenu, type MarkMenu } from "./mark-menu";
 import { NoteBadges } from "./note-badges";
 import { NoteCard } from "./note-card";
+import { LinkPeek } from "./link-peek";
+import { BacklinkCard } from "./backlink-card";
 import { useToolMode } from "./tool-mode";
 import { currentToolbarSettings } from "./toolbar-settings";
 import { rememberPageColors } from "./page-colors";
 import { useRepaintOnPageColors } from "./page-colors-render";
-import { Toolbar } from "./toolbar";
 import { useViewActions, useViewReporting } from "./view-sync";
 import { useHostMessages } from "./host-messages";
+import { useNoteText } from "./use-note-text";
 import { useJumpHistory } from "./jump-history";
 import {
   rememberedChoices,
@@ -49,16 +50,7 @@ import {
 export function Viewer(): React.JSX.Element {
   useExposeStageForTests();
   const view = useViewerState();
-  const {
-    choices,
-    smooth,
-    toolbar,
-    tool,
-    navigation,
-    history,
-    search,
-    regionsEnabled,
-  } = view;
+  const { choices, smooth, toolbar, tool, navigation, history, search } = view;
   return (
     <div
       className={`viewer tool-${tool} toolbar-${toolbar.mode}${smooth ? " smooth-motion" : ""}`}
@@ -67,16 +59,6 @@ export function Viewer(): React.JSX.Element {
       data-page-layout={choices.pageLayout}
       data-scroll-direction={choices.scrollDirection}
     >
-      {toolbar.mode === "slim" && (
-        <Toolbar
-          navigation={navigation}
-          tool={tool}
-          regionsEnabled={regionsEnabled}
-          choices={choices}
-          run={view.runAction}
-          history={history}
-        />
-      )}
       <div className="workspace">
         <SidePanel
           jumpTo={navigation.jumpTo}
@@ -99,6 +81,7 @@ export function Viewer(): React.JSX.Element {
             selection={view.selection}
             searching={search.isOpen}
             isOwnMark={view.isOwnMark}
+            onNoteDraft={view.onNoteDraft}
           />
         </div>
       </div>
@@ -117,7 +100,7 @@ function useViewerState() {
   const rawNavigation = useNavigation(choices.scrollMode, smooth);
   const history = useJumpHistory(rawNavigation, choices, setChoices);
   const navigation = withHistory(rawNavigation, history);
-  const showLocation = useShowWithPassage(rawNavigation);
+  const showLocation = useShowWithPlace(rawNavigation);
   const search = useSearch();
   const outline = useOutline();
   useRepaintOnPageColors();
@@ -125,8 +108,8 @@ function useViewerState() {
   useDocumentInput(documentArea, { choices, navigation, smooth });
   const [lookUp, setLookUp] = useState(false);
   const requestLookUp = useLookUp(lookUp);
-  const [setting, setToolbar] = useState(currentToolbarSettings);
-  const [zen, setZen] = useZen();
+  const [toolbar, setToolbar] = useState(currentToolbarSettings);
+  const setZen = useZen();
   const tools = useViewerTools({
     navigation,
     search,
@@ -134,12 +117,14 @@ function useViewerState() {
     setChoices,
     regionsEnabled,
   });
+  const noteText = useNoteText(tools.selection.noteSources);
   useHostMessages({
     show: showLocation,
     history,
     runAction: tools.runAction,
     requestLookUp,
     reportSelection: tools.selection.reportNow,
+    noteText,
     setLookUp,
     setZen,
     setToolbar,
@@ -160,11 +145,9 @@ function useViewerState() {
     search,
     documentArea,
     tool: tools.tool,
-    runAction: tools.runAction,
     isOwnMark: tools.annotationSave.isOwn,
-    regionsEnabled,
-    zen,
-    toolbar: { ...setting, mode: zenToolbarMode(setting.mode, zen) },
+    onNoteDraft: tools.annotationSave.noteDraft,
+    toolbar,
   };
 }
 
@@ -250,6 +233,8 @@ function useDocumentInput(
     mode: choices.scrollMode,
     direction: choices.scrollDirection,
     step: navigation.step,
+    goToEnd: (delta) =>
+      navigation.goToPage(delta < 0 ? 1 : navigation.pageCount),
   });
   usePagedDragNavigate({
     mode: choices.scrollMode,
@@ -281,7 +266,7 @@ function useViewerKeys(state: {
   latest.current = state;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      const shortcuts = currentViewSettings().keyboardShortcuts !== false;
+      const shortcuts = currentViewSettings().keyboardShortcuts;
       if (isFindKey(event, { mac: MAC, shortcuts })) {
         event.preventDefault();
         latest.current.search.open();
@@ -301,9 +286,6 @@ function onEscape(state: {
   setTool: (tool: "text" | "region") => void;
 }): void {
   const { search, selection, tool, setTool } = state;
-  if (document.querySelector(".view-menu:popover-open")) {
-    return;
-  }
   if (search.isOpen) {
     search.close();
   } else if (tool === "region" && !selection.region) {
@@ -321,12 +303,14 @@ function DocumentPages({
   selection,
   searching,
   isOwnMark,
+  onNoteDraft,
 }: {
   choices: ViewChoices;
   navigation: ReturnType<typeof withHistory>;
   selection: Selection;
   searching: boolean;
   isOwnMark: React.ComponentProps<typeof NoteCard>["isOwn"];
+  onNoteDraft: React.ComponentProps<typeof NoteCard>["onDraft"];
 }): React.JSX.Element {
   const paged = choices.scrollMode === "paged";
   return (
@@ -336,7 +320,7 @@ function DocumentPages({
         className="viewport"
         // The Stage has no scrolling element, so no native scrollbars: its own
         // are drawn over it, except where a page is turned, not scrolled.
-        // A mark's note icon and note card sit there too, beside the mark.
+        // A mark's note icon and note card, and a link's card, sit there too.
         overlay={
           <>
             {!paged && (
@@ -346,7 +330,9 @@ function DocumentPages({
               </>
             )}
             <NoteBadges />
-            <NoteCard isOwn={isOwnMark} />
+            <NoteCard isOwn={isOwnMark} onDraft={onNoteDraft} />
+            <LinkPeek />
+            <BacklinkCard />
           </>
         }
       >

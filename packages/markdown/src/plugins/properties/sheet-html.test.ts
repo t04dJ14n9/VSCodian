@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renderProperties } from "./sheet-html";
 
-test("property sheet distinguishes editable scalars, list chips and Obsidian unknown JSON maps", () => {
+test("property sheet distinguishes editable scalars, list chips and JSON maps", () => {
   const html = renderProperties(
     '---\ncount: 3\nflag: true\ntags: ["#one/two", "bad tag"]\nlist: [false, null, "<script>"]\nobject: {child: "<b>"}\n---\n',
   );
@@ -13,14 +13,14 @@ test("property sheet distinguishes editable scalars, list chips and Obsidian unk
   assert.match(html, /data-property-list="list"/);
   assert.match(html, /&lt;script&gt;/);
   assert.match(html, /mod-unknown/);
-  assert.match(html, /data-property-type="unknown"/);
-  assert.match(html, /data-lucide="file-question"/);
-  assert.match(html, /&lt;b&gt;/);
+  assert.match(html, /data-property-type="json"/);
+  assert.match(html, /data-lucide="braces"/);
+  assert.ok(html.includes("{\n  &quot;child&quot;: &quot;&lt;b&gt;&quot;\n}"));
   assert.doesNotMatch(html, /data-property-kind="yaml"/);
   assert.doesNotMatch(html, /<script>|<b>/);
 });
 
-test("generated and a sources list of maps are Obsidian Unknown JSON", () => {
+test("generated and a sources list of maps are JSON", () => {
   const html = renderProperties(
     '---\ngenerated:\n  by: agent\n  at: "2026-10-15T00:00:00Z"\nsources:\n  - resource: ../raw/a.pdf\n    id: a1\nnote: hello\n---\n',
   );
@@ -30,12 +30,34 @@ test("generated and a sources list of maps are Obsidian Unknown JSON", () => {
     html.indexOf('data-property-row="sources"'),
     html.indexOf('data-property-row="note"'),
   );
-  assert.match(sources, /data-property-type="unknown"/);
+  assert.match(sources, /data-property-type="json"/);
   assert.match(sources, /mod-unknown/);
-  assert.match(sources, /&quot;resource&quot;:&quot;\.\.\/raw\/a\.pdf&quot;/);
+  assert.match(sources, /title="JSON"/);
+  assert.match(sources, /aria-label="Type of sources: JSON"/);
+  assert.ok(
+    sources.includes("\n    &quot;resource&quot;: &quot;../raw/a.pdf&quot;,"),
+  );
   assert.doesNotMatch(
     html,
     /data-property-input="sources"|mod-scroll|data-property-kind="yaml"/,
+  );
+});
+
+test("a list preview limit leaves both sources visible as pretty-printed JSON", () => {
+  const html = renderProperties(
+    "---\nsources:\n  - id: first\n  - id: last\n---\n",
+    {},
+    { listPreviewCount: 1 },
+  );
+  assert.ok(
+    html.includes(`[
+  {
+    &quot;id&quot;: &quot;first&quot;
+  },
+  {
+    &quot;id&quot;: &quot;last&quot;
+  }
+]`),
   );
 });
 
@@ -67,14 +89,13 @@ test("a sources list of wikilinks is a List of internal-link pills showing the a
   assert.doesNotMatch(html, /multi-select-pill-content">[^<]*\[\[/);
 });
 
-test("colliding mapping keys stay Source-mode (no dropped entry draft)", () => {
+test("colliding mapping keys keep both entries in a raw YAML draft", () => {
   const html = renderProperties(
     '---\ngenerated:\n  1: first\n  "1": second\n  by: old\n---\n',
   );
-  assert.match(html, /data-property-key="generated"[\s\S]*Source mode/);
-  assert.doesNotMatch(
+  assert.match(
     html,
-    /data-property-input="generated"[^>]*data-property-kind="yaml"/,
+    /data-property-kind="yaml">1: first\n&quot;1&quot;: second/,
   );
 });
 
@@ -92,20 +113,54 @@ test("long property names retain their full identity, accessible label and toolt
   assert.ok(html.includes(`aria-label="Property name: ${key}"`));
 });
 
-test("registry property types retain mismatch warnings and choose the expected control", () => {
-  const source = "---\ncount: abc\nflag: text\nempty:\n---\n";
-  const normal = renderProperties(source, {
+test("a mismatched value stays visible in its own control under the type's icon and warning", () => {
+  const source =
+    "---\ndue: next week\ncount: many\nflag: yes please\nsize: 5\nempty:\n---\n";
+  const types = {
+    due: "date",
     count: "number",
     flag: "checkbox",
+    size: "text",
     empty: "list",
-  });
-  assert.match(normal, /Type mismatch, expected Number/);
-  assert.match(normal, /type="number" data-property-input="count"/);
-  assert.match(normal, /type="checkbox" data-property="flag"/);
-  assert.doesNotMatch(normal, /data-property="flag"[^>]* checked/);
-  assert.match(normal, /Type mismatch, expected Checkbox/);
+  } as const;
+  const normal = renderProperties(source, types);
+  for (const [key, text] of [
+    ["due", "next week"],
+    ["count", "many"],
+    ["flag", "yes please"],
+  ]) {
+    assert.match(
+      normal,
+      new RegExp(
+        `data-property-input="${key}" data-property-kind="text">${text}<`,
+      ),
+    );
+  }
+  assert.match(normal, /type="number" data-property-input="size"/);
+  assert.match(normal, /data-lucide="calendar"/);
+  assert.match(normal, /Type mismatch, expected Date/);
+  assert.match(normal, /Type mismatch, expected Text/);
   assert.match(normal, /data-property-list="empty"/);
   assert.doesNotMatch(normal, /data-property-convert/);
+
+  const switched = renderProperties(source, types, {
+    showsAssigned: (key) => key === "due" || key === "flag",
+  });
+  assert.match(
+    switched,
+    /data-property-input="due" data-property-kind="date"[^>]* data-value=""/,
+  );
+  assert.match(switched, /type="checkbox" data-property="flag"/);
+  assert.doesNotMatch(switched, /data-property="flag"[^>]* checked/);
+  assert.match(switched, /Type mismatch, expected Date/);
+  assert.match(switched, /data-property-kind="text">many</);
+});
+
+test("a tags or aliases value of another kind keeps that kind's control", () => {
+  const html = renderProperties("---\ntags: 5\naliases: true\n---\n");
+  assert.match(html, /type="number" data-property-input="tags"/);
+  assert.match(html, /type="checkbox" data-property="aliases"[^>]* checked/);
+  assert.match(html, /Type mismatch, expected Tags/);
 });
 
 test("property rendering bounds recursive aliases and leaves absent frontmatter alone", () => {
@@ -113,7 +168,10 @@ test("property rendering bounds recursive aliases and leaves absent frontmatter 
   const recursive = renderProperties(
     "---\nloop: &loop { child: *loop }\n---\n",
   );
-  assert.match(recursive, /Source mode/);
+  assert.match(
+    recursive,
+    /data-property-kind="yaml">&amp;loop { child: \*loop }/,
+  );
   assert.doesNotMatch(
     recursive,
     /class="property-chip"|class="property-object"/,
@@ -140,7 +198,7 @@ test("a custom renderer still replaces a non-sources property and keeps a YAML d
   assert.doesNotMatch(html, /data-property-list="citations"/);
 });
 
-test("custom rows stay typed UI without YAML even when entries alias", () => {
+test("custom rows keep their UI and offer the original alias as YAML", () => {
   const html = renderProperties(
     "---\nreference: &r {resource: ../raw/a.pdf, id: a1}\ncitations: [*r]\n---\n",
     {},
@@ -153,17 +211,17 @@ test("custom rows stay typed UI without YAML even when entries alias", () => {
   );
   assert.match(
     html,
-    /class="property-complex"><div class="source-rows">[\s\S]*data-source-open/,
+    /class="property-complex" data-property-display><div class="source-rows">[\s\S]*data-source-open/,
   );
-  assert.doesNotMatch(html, /data-property-kind="yaml"|Source mode/);
+  assert.match(html, /data-property-kind="yaml">\[\*r\]<\/textarea>/);
   assert.doesNotMatch(html, /data-property-list="citations"/);
 });
 
-test("tagged YAML sets that cannot round-trip stay non-draft displays", () => {
+test("tagged YAML sets retain their tag in the editor", () => {
   const html = renderProperties("---\nvalue: !!set {a: null, b: null}\n---\n");
-  assert.doesNotMatch(
+  assert.match(
     html,
-    /data-property-input="value"[^>]*data-property-kind="yaml"/,
+    /data-property-input="value"[^>]*data-property-kind="yaml">!!set/,
   );
 });
 
@@ -173,11 +231,11 @@ test("top-level !!timestamp date scalars render editable Date controls", () => {
   );
   assert.match(
     html,
-    /type="date"[^>]*data-property-input="created"[^>]*value="2026-10-15"|data-property-input="created"[^>]*type="date"[^>]*value="2026-10-15"/,
+    /data-property-input="created" data-property-kind="date"[^>]* data-value="2026-10-15"/,
   );
   assert.match(
     html,
-    /type="datetime-local"[^>]*data-property-input="updated"[^>]*value="2026-10-15T14:30"|data-property-input="updated"[^>]*type="datetime-local"[^>]*value="2026-10-15T14:30"/,
+    /data-property-input="updated" data-property-kind="datetime"[^>]* data-value="2026-10-15T14:30"/,
   );
   assert.doesNotMatch(html, /data-property-key="created"[\s\S]*Source mode/);
   assert.doesNotMatch(html, /data-property-key="updated"[\s\S]*Source mode/);
@@ -189,13 +247,13 @@ test("!!timestamp with +08:00 or Z keeps wall-clock in datetime-local value", ()
   );
   assert.match(
     html,
-    /data-property-input="local"[^>]*value="2026-10-15T14:30"|value="2026-10-15T14:30"[^>]*data-property-input="local"/,
+    /data-property-input="local"[^>]* data-value="2026-10-15T14:30"/,
   );
   assert.match(
     html,
-    /data-property-input="utc"[^>]*value="2026-10-15T14:30"|value="2026-10-15T14:30"[^>]*data-property-input="utc"/,
+    /data-property-input="utc"[^>]* data-value="2026-10-15T14:30"/,
   );
-  assert.doesNotMatch(html, /value="2026-10-15T06:30"/);
+  assert.doesNotMatch(html, /data-value="2026-10-15T06:30"/);
 });
 
 test("maps with nested !!timestamp do not fall back to Source mode when Date is settable", () => {
@@ -208,13 +266,10 @@ test("maps with nested !!timestamp do not fall back to Source mode when Date is 
 });
 
 for (const value of ["!!pairs [a: 1]", "!!map {a: 1}", ".inf", "[.inf]"]) {
-  test(`unsupported ${value} explains Source mode without misleading chips`, () => {
+  test(`unsupported ${value} shows raw YAML without misleading chips`, () => {
     const html = renderProperties(`---\nvalue: ${value}\n---\n`);
-    assert.match(html, /Source mode/);
-    assert.doesNotMatch(
-      html,
-      /data-property-kind="yaml"|class="property-chip"|class="property-object"/,
-    );
+    assert.ok(html.includes(`data-property-kind="yaml">${value}</textarea>`));
+    assert.doesNotMatch(html, /class="property-chip"|class="property-object"/);
   });
 }
 
@@ -283,7 +338,7 @@ test("listPreviewCount, when set, shows the top items with a disclosure", () => 
   assert.doesNotMatch(all, /Showing 3 of 5|data-property-chip-extra/);
 });
 
-test("decision_confirmation stays Obsidian Unknown JSON", () => {
+test("decision_confirmation stays JSON", () => {
   const html = renderProperties(
     "---\ndecision_confirmation: {by: human:x, at: '2026-01-01T00:00:00Z', scope: cluster}\n---\n",
   );
@@ -294,7 +349,7 @@ test("decision_confirmation stays Obsidian Unknown JSON", () => {
   assert.doesNotMatch(html, /data-property-kind="yaml"/);
 });
 
-test("verified map and list are Obsidian Unknown JSON", () => {
+test("verified map and list are JSON", () => {
   for (const yaml of [
     "verified: {by: human:a, at: '2026-01-01T00:00:00Z'}",
     "verified:\n  - {by: human:a}\n  - {by: human:b}",
@@ -346,12 +401,27 @@ test("only a standalone safe link gets link controls in a text field or list", (
   }
 });
 
-test("a list with a Text type mismatch keeps its warning and text editor", () => {
+test("the sheet asks about a switched row while its value fits, so the switch can end", () => {
+  const asked: string[] = [];
+  renderProperties(
+    "---\ndue: 2026-01-02\n---\n",
+    { due: "date" },
+    {
+      showsAssigned: (key) => {
+        asked.push(key);
+        return false;
+      },
+    },
+  );
+  assert.deepEqual(asked, ["due"]);
+});
+
+test("a list with a Text type mismatch keeps its warning and list control", () => {
   const html = renderProperties('---\nlink: ["[PDF](./paper.pdf)"]\n---', {
     link: "text",
   });
   assert.match(html, /metadata-property-warning-icon" role=/);
-  assert.doesNotMatch(html, /class="metadata-link"/);
+  assert.match(html, /data-property-list="link"/);
 });
 
 test("HTML in Markdown link labels is escaped even before sheet sanitization", () => {
@@ -368,4 +438,78 @@ test("tags and aliases retain their own pill text for Markdown link syntax", () 
     `---\ntags: ['#[label](url)']\naliases: ['[label](url)']\n---`,
   );
   assert.doesNotMatch(html, /class="metadata-link"/);
+});
+
+test("a bare web address or email is a link in text and list values, as in Obsidian", () => {
+  for (const [value, href] of [
+    ["https://example.com/a?b=1&c=2", "https://example.com/a?b=1&amp;c=2"],
+    ["HTTP://例子.cn/路径", "HTTP://%E4%BE%8B%E5%AD%90.cn/%E8%B7%AF%E5%BE%84"],
+    ["mailto:a@b.co", "mailto:a@b.co"],
+    ["first.last+tag@mail.example.co", "mailto:first.last+tag@mail.example.co"],
+  ] as const) {
+    for (const yaml of [`v: ${value}`, `v:\r\n  - ${value}`]) {
+      const html = renderProperties(`---\r\n${yaml}\r\n---\r\n`);
+      assert.ok(html.includes(`<a href="${href}"`), value);
+      assert.ok(html.includes("md-link md-link-external"), value);
+      assert.ok(html.includes(`>${value.replace("&", "&amp;")}</a>`), value);
+    }
+  }
+  for (const yaml of [
+    "v: see https://example.com",
+    "v: https://",
+    "v: example.com",
+    "v: a@b",
+    "v: javascript:alert(1)",
+    "v: 'TODO:later'",
+    "tags: [a@b.co]",
+    "aliases: ['https://example.com']",
+  ]) {
+    assert.doesNotMatch(renderProperties(`---\n${yaml}\n---\n`), /<a /, yaml);
+  }
+});
+
+test("a checkbox with no value is marked indeterminate, unlike false", () => {
+  const box = (yaml: string) =>
+    /<input type="checkbox"[^>]*>/.exec(
+      renderProperties(`---\n${yaml}\n---\n`, { done: "checkbox" }),
+    )![0];
+  for (const yaml of ["done:", "done: null", "done: ~"]) {
+    assert.match(box(yaml), /data-indeterminate="true"/, yaml);
+  }
+  for (const yaml of ["done: false", "done: true"]) {
+    assert.doesNotMatch(box(yaml), /data-indeterminate/, yaml);
+  }
+});
+
+test("only a whole email address is a mail link", () => {
+  for (const [address, href] of [
+    ["ann@example.com", "mailto:ann@example.com"],
+    [
+      "Ann.Lee+notes@mail.example.co.uk",
+      "mailto:Ann.Lee+notes@mail.example.co.uk",
+    ],
+    ["josé@example.org", "mailto:jos%C3%A9@example.org"],
+    ["a?b#c%41/d@example.com", "mailto:a%3Fb%23c%2541%2Fd@example.com"],
+  ] as const) {
+    const html = renderProperties(`---\nv: "${address}"\n---\n`);
+    assert.ok(html.includes(`<a href="${href}"`), address);
+    assert.ok(html.includes(`>${address}</a>`), address);
+  }
+  for (const value of [
+    "ann@localhost",
+    "ann@example.c",
+    "ann@example.c0m",
+    "ann@@example.com",
+    "@example.com",
+    "ann..lee@example.com",
+    "ann@example..com",
+    "ann @example.com",
+    " ann@example.com",
+    "write to ann@example.com",
+    "ann@example.com, bob@example.com",
+    "<ann@example.com>",
+  ]) {
+    const html = renderProperties(`---\nv: "${value}"\n---\n`);
+    assert.doesNotMatch(html, /<a /, value);
+  }
 });

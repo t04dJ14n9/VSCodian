@@ -5,6 +5,7 @@ export const OVERRIDE_KEYS = [
   "links.newLinkFormat",
   "files.attachmentFolder",
   "files.newNoteFolder",
+  "files.newNoteTemplate",
   "vault.excludedFiles",
   "properties.display",
   "editor.defaultMode",
@@ -22,7 +23,7 @@ export const OVERRIDE_KEYS = [
  * The phase-one policies, then the editor booleans whose Obsidian setting
  * the help documents as per-vault (`Settings.md`). Absent or invalid values
  * contribute nothing. Not mapped: `tabSize` (the help names no tab-width
- * setting), `spellcheck` and `showIndentGuide` (their Lumiere switches are
+ * setting), `spellcheck` and `showIndentGuide` (their VSCodian switches are
  * read from the raw configuration by `when` clauses, which overrides do not
  * reach), and the display keys the owner chose to leave out.
  */
@@ -38,6 +39,7 @@ export function mapAppSettings(value: unknown): ObsidianOverrides {
     ],
     ["files.attachmentFolder", attachmentFolder(value.attachmentFolderPath)],
     ["files.newNoteFolder", newNoteFolder(value)],
+    ["files.newNoteTemplate", stringValue(value.newFileTemplate)],
     ["vault.excludedFiles", ignoreFilters(value.userIgnoreFilters)],
     [
       "properties.display",
@@ -69,6 +71,9 @@ function member(
   return typeof value === "string" && allowed.includes(value)
     ? value
     : undefined;
+}
+function stringValue(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
 }
 function invertBoolean(value: unknown): boolean | undefined {
   return typeof value === "boolean" ? !value : undefined;

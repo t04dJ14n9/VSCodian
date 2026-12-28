@@ -8,7 +8,8 @@
 !LICENSE
 !THIRD_PARTY_NOTICES.md
 !media/icon.png
-!media/lumiere-activity-bar.svg
+!media/marketplace.png
+!media/vscodian-activity-bar.svg
 !dist/**/*.js
 !dist/**/*.cjs
 !dist/**/*.css
@@ -16,3 +17,4 @@
 !dist/**/*.wasm
 !dist/markdown/api/**/*.d.ts
 !dist/markdown/webview/feature-chunks.json
+!dist/pdf/webview/cmaps/*.bcmap

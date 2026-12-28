@@ -1,6 +1,6 @@
 import { defineManifest } from "../../shared/manifest";
 
-const bridgeWhen = "lumiere.markdown.isCursorHost";
+const bridgeWhen = "vscodian.markdown.isCursorHost";
 
 export default defineManifest({
   id: "cursorBridge",
@@ -11,14 +11,13 @@ export default defineManifest({
   defaultEnabled: true,
   surfaces: ["host", "webview"],
   capabilities: ["commands", "agentHandoff", "views", "statusBar"],
-  needs: ["workbench"],
   contributes: {
     views: [
       {
         id: "cursorBridge.editPromptProbe",
         name: "·",
         scope: "workbench",
-        when: "(editcontextbarcursor || editorHasPromptBar) && lumiere.markdown.editPromptArmed",
+        when: "(editcontextbarcursor || editorHasPromptBar) && vscodian.markdown.editPromptArmed",
         visibility: "collapsed",
       },
     ],
@@ -39,7 +38,7 @@ export default defineManifest({
       },
       {
         id: "cursorBridge.dismissEditMirror",
-        title: "Return to Lumiere",
+        title: "Return to VSCodian",
         palette: false,
         scope: "workbench",
         when: bridgeWhen,

@@ -1,10 +1,7 @@
-import type { PdfAnnotationFiles } from "../../shared/host";
-
 /*
- * What every store of a PDF's sidecar files (annotations, bookmarks) does the
- * same way, so it lives once: saves to one file run in order, a save
- * publishes only if the file still holds what the save read, and the file
- * being watched moves with its key. Each store keeps its own merge rules.
+ * What the annotation store does to its sidecar file: saves to one file run in
+ * order, those that wait share one write, a save publishes only if the file
+ * still holds what the save read, and the file being watched moves with its key.
  */
 
 /**
@@ -31,21 +28,46 @@ export function queueOn<T>(
   return next;
 }
 
+/** What a queued write will take when its turn comes. */
+export interface WaitingWrite<T> {
+  readonly batch: T[];
+  readonly done: Promise<void>;
+}
+
 /**
- * The one file a store or a view watches, by the key of the bytes it follows:
- * what goes with it (`value`) and the watcher's stop are held together, and
- * moving to another file stops the watcher of the one before. When to move is
- * the owner's: it compares keys itself.
+ * Queue `item` for `key` like `queueOn`, except that it joins the write
+ * already waiting there: a slow disk sees one write for all that came while
+ * the one before ran.
  */
-export class WatchedFile<T = undefined> {
-  private held: { key: string; value: T; stop: () => void } | undefined;
+export function joinWrite<T>(
+  files: {
+    queues: Map<string, Promise<void>>;
+    waiting: Map<string, WaitingWrite<T>>;
+  },
+  key: string,
+  item: T,
+  write: (batch: T[]) => Promise<void>,
+): Promise<void> {
+  const next = files.waiting.get(key);
+  if (next) {
+    next.batch.push(item);
+    return next.done;
+  }
+  const batch = [item];
+  const done = queueOn(files.queues, key, () => {
+    files.waiting.delete(key);
+    return write(batch);
+  });
+  files.waiting.set(key, { batch, done });
+  return done;
+}
+
+/** Moving to another annotation file stops the previous watcher. */
+export class WatchedFile {
+  private held: { key: string; stop: () => void } | undefined;
 
   get key(): string | undefined {
     return this.held?.key;
-  }
-
-  get value(): T | undefined {
-    return this.held?.value;
   }
 
   /** Stop watching the file held, if any. The key it had, for the owner's own cleanup. */
@@ -61,30 +83,8 @@ export class WatchedFile<T = undefined> {
    * before go (`release`) before it starts the watcher; one still held here
    * is let go too, so no watcher is left running.
    */
-  hold(key: string, value: T, stop: () => void): void {
+  hold(key: string, stop: () => void): void {
     this.release();
-    this.held = { key, value, stop };
+    this.held = { key, stop };
   }
-}
-
-/**
- * Publish `change.written` as the file for `sha256` only if it still holds
- * `change.disk`. False when another window saved first, and the save reads and
- * merges again. A host without conditional replacement compares and writes,
- * which is as good within one host, whose saves queue.
- */
-export async function replaceIfUnchanged(
-  files: PdfAnnotationFiles,
-  uri: string,
-  sha256: string,
-  change: { disk: string | undefined; written: string | undefined },
-): Promise<boolean> {
-  if (files.replace) {
-    return files.replace(uri, sha256, change);
-  }
-  if ((await files.read(uri, sha256)) !== change.disk) {
-    return false;
-  }
-  await files.write(uri, sha256, change.written);
-  return true;
 }

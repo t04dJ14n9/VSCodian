@@ -3,14 +3,12 @@ import {
   replaceAnnotations,
   replaceLocalAnnotations,
 } from "../host/conditional-annotation-write";
-import { randomBytes } from "node:crypto";
 import { realpath } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { t } from "@workshop/l10n";
 import type { PdfAnnotationFiles, PdfFiles } from "../shared/host";
-import { bookmarkStoreName } from "../shared/bookmarks";
 import {
   annotationFolder,
   annotationStoreName,
@@ -19,15 +17,8 @@ import { writeAtomicFile } from "../host/atomic-write";
 import { isProtectedPdf, PROTECTED_FOLDERS } from "./protected-folders";
 import { displayPath } from "./workspace-files";
 
-/**
- * PDF files through VS Code's file system, so remote and virtual files open
- * too. Size, hash and annotation files are all there, for the code that
- * needs them without a viewer (the agent bridge).
- */
-export type VscodePdfFiles = PdfFiles &
-  Required<Pick<PdfFiles, "size" | "hash" | "annotations">>;
-
-export const vscodePdfFiles: VscodePdfFiles = {
+/** PDF files through VS Code's file system, so remote and virtual files open too. */
+export const vscodePdfFiles: PdfFiles = {
   read: (uri) =>
     Promise.resolve(vscode.workspace.fs.readFile(vscode.Uri.parse(uri))),
   watch: (uri, onChange) => watchFile(vscode.Uri.parse(uri), onChange),
@@ -50,7 +41,7 @@ export const vscodePdfFiles: VscodePdfFiles = {
     if (isProtectedPdf(parsed) || isProtectedPdf(vscode.Uri.file(target))) {
       throw new Error(
         t(
-          "{0} is in a protected folder ({1}), so Lumiere does not write it",
+          "{0} is in a protected folder ({1}), so VSCodian does not write it",
           displayPath(parsed),
           PROTECTED_FOLDERS,
         ),
@@ -58,57 +49,25 @@ export const vscodePdfFiles: VscodePdfFiles = {
     }
     return writeAtomicFile(parsed.fsPath, bytes, sha256);
   },
-  annotations: sidecarFiles(annotationStoreName, "annotations"),
-  bookmarks: sidecarFiles(bookmarkStoreName, "bookmarks"),
+  annotations: annotationFiles(),
 };
 
 /**
- * The files Lumiere keeps about a PDF outside it: one per content hash in
- * the annotations folder, named by `nameOf`. Writes are whole and atomic.
+ * One annotation file per PDF content hash in the annotations folder.
+ * Writes are whole and atomic.
  */
-function sidecarFiles(
-  nameOf: (sha256: string) => string,
-  kind: "annotations" | "bookmarks",
-): PdfAnnotationFiles {
+function annotationFiles(): PdfAnnotationFiles {
   const fileOf = (uri: string, sha256: string) =>
-    sidecarFile(vscode.Uri.parse(uri), nameOf(sha256));
+    annotationFile(vscode.Uri.parse(uri), annotationStoreName(sha256));
   return {
     read: async (uri, sha256) => {
       const file = fileOf(uri, sha256);
       return file ? readText(file) : undefined;
     },
-    write: async (uri, sha256, text) => {
-      const file = fileOf(uri, sha256);
-      if (!file) {
-        throw new Error(noFolderMessage(kind));
-      }
-      if (text === undefined) {
-        await vscode.workspace.fs
-          .delete(file)
-          .then(undefined, (error: unknown) => {
-            if (!isNotFound(error)) {
-              throw error;
-            }
-          });
-        return;
-      }
-      // Saving after every change: leave the file alone when nothing changed.
-      if ((await readText(file)) === text) {
-        return;
-      }
-      const folder = vscode.Uri.joinPath(file, "..");
-      await vscode.workspace.fs.createDirectory(folder);
-      const temp = vscode.Uri.joinPath(
-        folder,
-        `.${path.posix.basename(file.path)}.${randomBytes(8).toString("hex")}.tmp`,
-      );
-      await vscode.workspace.fs.writeFile(temp, new TextEncoder().encode(text));
-      await vscode.workspace.fs.rename(temp, file, { overwrite: true });
-    },
     replace: async (uri, sha256, change) => {
       const file = fileOf(uri, sha256);
       if (!file) {
-        throw new Error(noFolderMessage(kind));
+        throw new Error(noFolderMessage());
       }
       return file.scheme === "file"
         ? replaceLocalAnnotations(file.fsPath, change)
@@ -142,13 +101,7 @@ function replaceRemoteAnnotations(
       remove: (p, recursive) => fs.delete(uri(p), { recursive }),
       names: async (p) =>
         (await fs.readDirectory(uri(p))).map(([name]) => name),
-      stat: async (p) => {
-        const stat = await fs.stat(uri(p));
-        return {
-          directory: stat.type === vscode.FileType.Directory,
-          mtime: stat.mtime,
-        };
-      },
+      stat: (p) => fs.stat(uri(p)),
       missing: isNotFound,
     },
     path.posix.basename(file.path),
@@ -156,23 +109,20 @@ function replaceRemoteAnnotations(
   );
 }
 
-function noFolderMessage(kind: "annotations" | "bookmarks"): string {
-  return kind === "annotations"
-    ? t("There is no folder to keep this PDF's annotations in")
-    : t("There is no folder to keep this PDF's bookmarks in");
+function noFolderMessage(): string {
+  return t("There is no folder to keep this PDF's annotations in");
 }
 
 /**
- * Where the file `name` about a PDF is kept (its annotations, its
- * bookmarks), as `lumiere.pdf.annotations.folder` says: by default under the
- * PDF's workspace folder, else (a local file outside every folder) the home
- * folder. Never beside the PDF, which may sit among sources that must not
- * change.
+ * Where the annotation file lives, as
+ * `vscodian.pdf.annotations.folder` says: by default under the PDF's workspace
+ * folder, else (a local file outside every folder) the home folder. Never
+ * beside the PDF, which may sit among sources that must not change.
  */
-function sidecarFile(pdf: vscode.Uri, name: string): vscode.Uri | undefined {
+function annotationFile(pdf: vscode.Uri, name: string): vscode.Uri | undefined {
   const folder = annotationFolder(
     vscode.workspace
-      .getConfiguration("lumiere.pdf.annotations", pdf)
+      .getConfiguration("vscodian.pdf.annotations", pdf)
       .get<unknown>("folder"),
   );
   if (folder.from === "absolute") {

@@ -56,10 +56,16 @@ const SENT: { [K in HostMessage["type"]]: Record<string, unknown> } = {
     expectedIntent: 3,
   },
   action: { type: "action", action: { action: "goToPage", page: 4 } },
-  toolbar: { type: "toolbar", toolbar: { mode: "chrome", dock: "bottom" } },
+  toolbar: { type: "toolbar", toolbar: { mode: "chrome" } },
   lookUp: { type: "lookUp", enabled: true },
   lookUpRequest: { type: "lookUpRequest" },
   reportSelection: { type: "reportSelection" },
+  noteText: {
+    type: "noteText",
+    requestId: 1,
+    path: "a.pdf",
+    format: "quote",
+  },
   zen: { type: "zen", on: true },
   refocused: { type: "refocused" },
   viewSettings: { type: "viewSettings", settings: parseViewSettings({}) },
@@ -91,8 +97,14 @@ const SENT: { [K in HostMessage["type"]]: Record<string, unknown> } = {
     type: "sidePanel",
     state: { open: true, width: 300, tab: "outline" },
   },
-  bookmarks: { type: "bookmarks", items: [], problem: "unreadable" },
   pdfBacklinks: { type: "pdfBacklinks", load: 1, hits: [hit] },
+  notePreview: {
+    type: "notePreview",
+    requestId: 1,
+    text: "[a](b.pdf)",
+    offset: 0,
+    atStart: true,
+  },
 };
 
 test("every message the extension sends is accepted, as its own type", () => {
@@ -174,7 +186,6 @@ test("a message with an unusable required field is refused whole", () => {
     { type: "annotationStoreFailed", load: 1, sha256: SHA },
     { type: "annotationWrite", load: 1, to: "elsewhere" },
     { type: "sidePanel", state: { width: 300 } },
-    { type: "bookmarks", items: "none" },
     { type: "pdfBacklinks", load: 1, hits: {} },
   ];
   for (const message of broken) {
@@ -185,7 +196,7 @@ test("a message with an unusable required field is refused whole", () => {
 test("a field the viewer reads with a default keeps that default", () => {
   assert.deepEqual(
     parseHostMessage({ type: "toolbar", toolbar: { mode: "bogus" } }),
-    { type: "toolbar", toolbar: { mode: "chrome", dock: "bottom" } },
+    { type: "toolbar", toolbar: { mode: "chrome" } },
   );
   assert.deepEqual(
     parseHostMessage({
@@ -194,14 +205,6 @@ test("a field the viewer reads with a default keeps that default", () => {
       setting: "bogus",
     }),
     { type: "pageColors", effective: "dark", setting: "follow" },
-  );
-  assert.deepEqual(
-    parseHostMessage({
-      type: "bookmarks",
-      items: [{ nonsense: true }],
-      problem: 4,
-    }),
-    { type: "bookmarks", items: [] },
   );
   assert.deepEqual(
     parseHostMessage({ type: "pdfBacklinks", load: 0, hits: [{}, hit] }),

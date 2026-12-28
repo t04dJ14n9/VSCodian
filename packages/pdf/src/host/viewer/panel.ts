@@ -22,6 +22,7 @@ import {
 import type { ViewSettings } from "../../shared/view-settings";
 import { Emitter, type Subscription } from "../events";
 import { HistoryRequests } from "./history-requests";
+import { NoteTextRequests, type NoteTextQuery } from "./note-text";
 import { PdfNavigation } from "./navigation";
 import { viewerHtml } from "./page";
 import { PdfSelectionState, type SelectionSnapshot } from "./selection";
@@ -33,7 +34,6 @@ import { parseOrLog } from "./refused-message";
 import { ViewerLoads } from "./loads";
 import { createPdfViewId } from "./view-id";
 import { PdfBacklinkOutlet } from "./pdf-backlinks";
-import { BookmarkOutlet } from "./bookmark-outlet";
 import { HistoryButtons } from "./panel-history-buttons";
 import { PanelSidePanel } from "./panel-side-panel";
 import { postLoadThenRehydrate } from "./panel-rehydrate";
@@ -49,15 +49,15 @@ export type {
 const SELECTION_REPORT_TIMEOUT_MS = 1000;
 
 /**
- * One open PDF editor, in any host: its page and the state the viewer
+ * One open PDF editor: its page and the state the viewer
  * reports. It owns three parts, each with its own invariant:
  *
  *   source      the file's bytes and hash, reloaded when the file changes
  *   selection   the selection, always belonging to the loaded bytes
  *   navigation  locations and actions, held until the viewer has the PDF
  *
- * Everything else (Copy Link for Agent, the outline view, the toolbar's
- * floating bar) belongs to plugins, which receive their messages through
+ * Everything else (history, Look Up, zen, backlinks, the side panel's
+ * controls) belongs to plugins, which receive their messages through
  * `ViewerPanelOptions.route`.
  */
 export class PdfViewerPanel {
@@ -112,15 +112,13 @@ export class PdfViewerPanel {
   private pageColorsState: PageColorsState = { ...DEFAULT_PAGE_COLORS_STATE };
   private lastJump = 0;
   private readonly history = new HistoryRequests((m) => this.post(m));
+  private readonly noteTexts = new NoteTextRequests((m) => this.post(m));
   /** What the buttons and menus on the editor read of this one. */
   private readonly chrome = {
     post: (message: HostMessage) => this.post(message),
     changed: () => this.changed.fire(),
     refocus: () => this.refocus(),
-    sha256: () => this.source.sha256,
   };
-  /** The PDF's bookmarks, for the viewer's side panel. */
-  readonly bookmarks = new BookmarkOutlet(this.chrome);
   /** Whether Back and Forward have a place to go to. */
   readonly historyButtons = new HistoryButtons(this.chrome);
   protected readonly annotations: PanelAnnotations;
@@ -169,7 +167,7 @@ export class PdfViewerPanel {
     return this.selectionState.selection;
   }
 
-  /** SHA-256 of the bytes the viewer was given; it names the PDF's annotation and bookmark files. */
+  /** SHA-256 of the bytes the viewer was given; it names the PDF's annotation file. */
   get sha256(): string | undefined {
     return this.source.sha256;
   }
@@ -303,6 +301,11 @@ export class PdfViewerPanel {
       : awaitSelectionReport(this.selected.event, ask, timeoutMs);
   }
 
+  /** What a note gets for the selection, as the viewer composes it; undefined for none. */
+  noteText(query: NoteTextQuery): Promise<string | undefined> {
+    return this.noteTexts.request(query);
+  }
+
   /** Zen mode is on or off: status bar is hidden by VS Code; controls are command-only. */
   setZen(on: boolean): void {
     this.zen = on;
@@ -316,6 +319,7 @@ export class PdfViewerPanel {
 
   dispose(): void {
     this.history.cancelAll();
+    this.noteTexts.cancelAll();
     this.position.dispose();
     for (const disposable of this.disposables) {
       disposable.dispose();
@@ -365,17 +369,15 @@ export class PdfViewerPanel {
       case "error":
         this.host.error(t("PDF viewer: {0}", message.message));
         break;
+      case "noteText":
+        this.noteTexts.answer(message);
+        break;
       case "historyCaptured":
       case "historyRestored":
         this.onHistoryReport(message);
         break;
       case "historyJump":
         await this.onHistoryJump(message);
-        break;
-      case "historyTraverse":
-        if (this.loads.isCurrent(message.load)) {
-          await this.options.route(message);
-        }
         break;
       default:
         if (isAnnotationViewerMessage(message)) {
@@ -480,7 +482,7 @@ export class PdfViewerPanel {
     postLoadThenRehydrate({
       post: (message) => this.post(message),
       id: load,
-      delivery: this.webview.deliver(bytes.data, load),
+      data: bytes.data,
       settings: this.settings,
       sha256: bytes.sha256,
       position: this.position.current,
@@ -491,7 +493,6 @@ export class PdfViewerPanel {
       historyState: this.historyButtons.current,
       lookUp: this.lookUp.on,
       backlinks: this.backlinks,
-      bookmarks: this.bookmarks,
       zen: this.zen,
     });
     this.history.newViewer();

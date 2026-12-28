@@ -7,11 +7,9 @@ import { skeletonMarkup, skeletonSheet } from "./frontmatter-skeleton";
  * not import the properties plugin. Reserves near the expanded sheet height
  * until the real Properties widget mounts so the heading does not jump.
  */
-const TEXT = 14;
-const LINE = TEXT * 1.5;
-const VALUE_MIN = TEXT * 1.75 + 4;
-const ROW = VALUE_MIN;
-const ROW_GAP = 3;
+const LINE = 22;
+const ROW = LINE + 8;
+const ROW_GAP = 2;
 const HEADING = LINE + 8;
 const ADD_BUTTON = 8 + 8 + LINE;
 const SHEET_PADDING = 8 + 32;
@@ -75,8 +73,8 @@ function opensTopLevelEntry(line: string): boolean {
 
 /**
  * Rough expanded Properties height from YAML body lines — no YAML parse.
- * Each top-level key reserves one control; everything else is ignored so
- * multiline values stay a floor, not a guess.
+ * Each top-level key reserves one control, and a nested mapping (shown as
+ * pretty-printed JSON) also reserves lines for its brackets and braces.
  *
  * It reserves the expanded sheet unless the note's Properties are stored
  * collapsed (`properties/collapse-store`): the host reads that flag from the
@@ -95,9 +93,76 @@ export function frontmatterPlaceholderHeight(
   if (isCollapsed) {
     return COLLAPSED;
   }
-  const rows = header.body.split(/\r?\n/).filter(opensTopLevelEntry).length;
-  if (rows === 0) {
+  const rows = rowHeights(header.body);
+  if (rows.length === 0) {
     return COLLAPSED;
   }
-  return SHEET_CHROME + rows * ROW + (rows - 1) * ROW_GAP;
+  const total = rows.reduce((sum, row) => sum + row, 0);
+  return SHEET_CHROME + total + (rows.length - 1) * ROW_GAP;
+}
+
+/** `  key:` or `- key:` under a row: the row's value is a nested mapping. */
+const NESTED_KEY = /^(?:[ \t]+(?:-[ \t]+)?|-[ \t]+)[^\s#:'"-][^:]*:(?:[ \t]|$)/;
+
+/** `--property-value-max-height` in properties.css: a longer value scrolls. */
+export const PROPERTY_VALUE_MAX_HEIGHT = 140;
+
+/** A JSON value or YAML draft of `lines` lines, up to its CSS maximum. */
+export function codeValueHeight(lines: number): number {
+  return Math.min(PROPERTY_VALUE_MAX_HEIGHT, lines * LINE + 8);
+}
+
+/** Nonempty flow collections add a line at each end, commas separate items. */
+function flowJsonLines(text: string): number {
+  const plain = text.replace(/"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'/g, "x");
+  if (!plain.includes("{")) {
+    return 0;
+  }
+  const opens = plain.match(/[{[](?!\s*[}\]])/g)?.length ?? 0;
+  return 1 + opens * 2 + (plain.match(/,/g)?.length ?? 0);
+}
+
+function usesYamlField(value: string): boolean {
+  if (value.startsWith("!")) {
+    return !/^!!(?:str|int|float|bool|null|timestamp)\s/.test(value);
+  }
+  if (value.startsWith("&")) {
+    const anchor = value.slice(1).split(/\s/, 1)[0];
+    return value.includes(`*${anchor}`) || !value.includes("{");
+  }
+  return /^[|>]/.test(value) || /^(?:\[\s*)?[+-]?\.(?:inf|nan)\b/i.test(value);
+}
+
+function rowHeights(body: string): number[] {
+  const rows: { lines: number; json: number; yaml: boolean }[] = [];
+  for (const line of body.split(/\r?\n/)) {
+    if (opensTopLevelEntry(line)) {
+      const value = line.slice(line.indexOf(":") + 1).trimStart();
+      const json =
+        value.includes("{") && /^[{[]/.test(value) ? flowJsonLines(value) : 0;
+      rows.push({ lines: 0, json, yaml: usesYamlField(value) });
+      continue;
+    }
+    const row = rows.at(-1);
+    if (row && line.trim() && !/^[ \t]*#/.test(line)) {
+      row.lines++;
+      if (NESTED_KEY.test(line)) {
+        row.json ||= 2;
+        // Each "- key:" starts an object whose braces occupy two more lines.
+        const item = /^\s*-\s+/.exec(line);
+        if (item) {
+          const text = line.slice(item[0].length);
+          row.json += text.startsWith("{") ? flowJsonLines(text) - 1 : 2;
+        }
+      }
+    }
+  }
+  return rows.map((row) => {
+    if (row.yaml) {
+      return codeValueHeight(row.lines + 1);
+    }
+    return row.json
+      ? Math.max(ROW, codeValueHeight(row.lines + row.json))
+      : ROW;
+  });
 }

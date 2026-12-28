@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { NoteResources } from "../../../src/plugins/resources/note-resources";
+import { realContains } from "../../../src/host/real-contains";
 import type { VaultIndex } from "../../../src/plugins/vault/api";
 import { MARKDOWN_EDITOR } from "../../../src/shared/editor-provider";
 import { diskNavigation, loadNavigation } from "../../support/disk-navigation";
@@ -92,7 +93,7 @@ test("navigation superseded during document warming does not open the old note",
   ]);
 });
 
-test("a link to a PDF opens it in Lumiere PDF at its page, beside when asked", async (t) => {
+test("a link to a PDF opens it in VSCodian PDF at its page, beside when asked", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "mw-navigation-unit-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const root = pathToFileURL(directory).href;
@@ -124,27 +125,29 @@ test("a link to a PDF opens it in Lumiere PDF at its page, beside when asked", a
   await navigation.open(root, pdf, "page=5&viewrect=1,2,3,4", "side");
   // Not a PDF location (a heading, say): open the PDF where it was left.
   await navigation.open(root, pdf, "Introduction", "here");
-  // Lumiere PDF's Copy link: `paper.pdf#page=3:~:text=…` (a Chrome text fragment).
+  // VSCodian PDF's Copy link: `paper.pdf#page=3:~:text=…` (a Chrome text fragment).
   await navigation.open(
     root,
     pdf,
     "page=3:~:text=Scaled%20dot%2Dproduct%20attention",
     "here",
   );
-  // The same link as older versions wrote it, with a second `#`.
-  await navigation.open(
-    root,
-    pdf,
-    "page=3#:~:text=Scaled%20dot%2Dproduct%20attention",
-    "here",
-  );
   // A box, then a directive, as Copy Link for Notes writes a region's passage.
   await navigation.open(root, pdf, "page=3&viewrect=1,2,3,4:~:text=a", "here");
+  await navigation.open(root, pdf, "page=3#:~:text=a", "here");
+  await navigation.open(root, pdf, "selection=4,0,5,2&page=3", "here");
+  await navigation.open(root, pdf, "page=3%3A~%3Atext=a", "here");
   // `page=` must be a whole number before the directive or the end.
-  await navigation.open(root, pdf, "page=3x#:~:text=a", "here");
   await navigation.open(root, pdf, "page=3x:~:text=a", "here");
   await navigation.open(root, pdf, "#:~:text=a", "here");
   await navigation.open(root, pdf, ":~:text=a", "here");
+  // A link in a note says so: VSCodian PDF shows the PDF where it is open.
+  // One that asks for the side is obeyed.
+  for (const place of ["here", "side", "tab"] as const) {
+    await navigation.open(root, pdf, "", place, undefined, undefined, {
+      fromLink: true,
+    });
+  }
   assert.deepEqual(commands, [
     [PDF_OPEN_LOCATION_COMMAND, `${pdf}#page=3`, undefined, { viewColumn: 1 }],
     [
@@ -162,20 +165,34 @@ test("a link to a PDF opens it in Lumiere PDF at its page, beside when asked", a
     ],
     [
       PDF_OPEN_LOCATION_COMMAND,
-      `${pdf}#page=3#:~:text=Scaled%20dot%2Dproduct%20attention`,
+      `${pdf}#page=3&viewrect=1,2,3,4:~:text=a`,
       undefined,
       { viewColumn: 1 },
     ],
     [
       PDF_OPEN_LOCATION_COMMAND,
-      `${pdf}#page=3&viewrect=1,2,3,4:~:text=a`,
+      `${pdf}#page=3#:~:text=a`,
+      undefined,
+      { viewColumn: 1 },
+    ],
+    [
+      PDF_OPEN_LOCATION_COMMAND,
+      `${pdf}#selection=4,0,5,2&page=3`,
+      undefined,
+      { viewColumn: 1 },
+    ],
+    [
+      PDF_OPEN_LOCATION_COMMAND,
+      `${pdf}#page=3%3A~%3Atext=a`,
       undefined,
       { viewColumn: 1 },
     ],
     [PDF_OPEN_LOCATION_COMMAND, pdf, undefined, { viewColumn: 1 }],
     [PDF_OPEN_LOCATION_COMMAND, pdf, undefined, { viewColumn: 1 }],
     [PDF_OPEN_LOCATION_COMMAND, pdf, undefined, { viewColumn: 1 }],
-    [PDF_OPEN_LOCATION_COMMAND, pdf, undefined, { viewColumn: 1 }],
+    [PDF_OPEN_LOCATION_COMMAND, pdf, undefined, { viewColumn: 1, reuse: true }],
+    [PDF_OPEN_LOCATION_COMMAND, pdf, undefined, { viewColumn: -2 }],
+    [PDF_OPEN_LOCATION_COMMAND, pdf, undefined, { viewColumn: 1, reuse: true }],
   ]);
 });
 
@@ -712,6 +729,7 @@ function previewOver(root: string, source: string) {
           const found = await stat(fromUri(uri));
           return { mtime: found.mtimeMs, symbolicLink: false };
         },
+        realContains,
       },
       hostDocuments: {
         async open(uri: string) {
@@ -1055,7 +1073,7 @@ test("a jump whose editor cannot be found, or that a newer one cancels, is logge
   });
   const navigation = createNavigation(() => [], undefined, logger);
 
-  // A native editor handed over to Lumiere, with no Lumiere panel for it.
+  // A native editor handed over to VSCodian, with no VSCodian panel for it.
   await navigation.revealOpened(note, 1, 12, navigation.begin());
   assert.deepEqual(logged, [
     ["warn", "No single editor of the opened note to reveal in"],
@@ -1069,5 +1087,136 @@ test("a jump whose editor cannot be found, or that a newer one cancels, is logge
   await navigation.open(root, note, "", "here", 12, navigation.begin());
   assert.deepEqual(logged, [
     ["debug", "Reveal cancelled by a newer navigation"],
+  ]);
+});
+
+test("resolve: a folder link opens the folder's index.md, else reveals the folder", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "mw-navigation-folder-note-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await mkdir(join(directory, "projects", "reading"), { recursive: true });
+  await mkdir(join(directory, "projects", "empty"), { recursive: true });
+  await mkdir(join(directory, "notes"), { recursive: true });
+  await writeFile(join(directory, "projects", "reading", "index.md"), "index");
+  await writeFile(join(directory, "projects", "reading", "_index.md"), "other");
+  const sourcePath = join(directory, "notes", "Source.md");
+  await writeFile(sourcePath, "source");
+  const revealed: string[] = [];
+  const navigation = diskNavigation({
+    folders: true,
+    onCommand: (command, uri) => {
+      if (command === "revealInExplorer") {
+        revealed.push((uri as { fsPath: string }).fsPath);
+      }
+    },
+  });
+  const resolve = (path: string, folderNote: string) =>
+    navigation.resolve({
+      root: pathToFileURL(directory).href,
+      source: pathToFileURL(sourcePath).href,
+      path,
+      create: false,
+      folderNote,
+      newNoteFolder: "",
+    });
+  const href = (...parts: string[]) =>
+    pathToFileURL(join(directory, ...parts)).href;
+
+  // The default opens index.md, with no setting.
+  assert.equal(
+    await resolve("/projects/reading", "index.md"),
+    href("projects", "reading", "index.md"),
+  );
+  assert.deepEqual(revealed, []);
+  // A folder without one is shown in the Explorer instead of opening a missing note.
+  assert.equal(await resolve("/projects/empty", "index.md"), undefined);
+  assert.deepEqual(revealed, [join(directory, "projects", "empty")]);
+  // The setting still names another note.
+  assert.equal(
+    await resolve("/projects/reading", "_index.md"),
+    href("projects", "reading", "_index.md"),
+  );
+  // Empty always reveals the folder.
+  assert.equal(await resolve("/projects/reading", ""), undefined);
+  assert.deepEqual(revealed, [
+    join(directory, "projects", "empty"),
+    join(directory, "projects", "reading"),
+  ]);
+});
+
+test("resolve: folder links of every form open the folder note a click finds", async (t) => {
+  const directory = await mkdtemp(
+    join(tmpdir(), "mw-navigation-folder-forms-"),
+  );
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const files = {
+    "index.md": "root",
+    "notes/Source.md": "source",
+    "notes/sub/index.md": "sub",
+    "projects/reading/index.md": "reading",
+    "projects/reading.md": "sibling",
+    "projects/Case/Index.md": "case",
+  };
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(join(directory, path, ".."), { recursive: true });
+    await writeFile(join(directory, path), text);
+  }
+  // `index.md` that is itself a folder is no folder note.
+  await mkdir(join(directory, "projects", "odd", "index.md"), {
+    recursive: true,
+  });
+  const revealed: string[] = [];
+  const navigation = diskNavigation({
+    folders: true,
+    onCommand: (command, uri) => {
+      if (command === "revealInExplorer") {
+        revealed.push(
+          (uri as { fsPath: string }).fsPath.replace(/[\\/]+$/, ""),
+        );
+      }
+    },
+  });
+  const source = pathToFileURL(join(directory, "notes", "Source.md")).href;
+  const resolve = (path: string) =>
+    navigation.resolve({
+      root: pathToFileURL(directory).href,
+      source,
+      path,
+      create: false,
+      folderNote: "index.md",
+      newNoteFolder: "",
+    });
+  const href = (...parts: string[]) =>
+    pathToFileURL(join(directory, ...parts)).href;
+
+  assert.equal(await resolve("/"), href("index.md"));
+  assert.equal(await resolve("sub/"), href("notes", "sub", "index.md"));
+  assert.equal(await resolve("sub"), href("notes", "sub", "index.md"));
+  assert.equal(
+    await resolve("../projects/reading/"),
+    href("projects", "reading", "index.md"),
+  );
+  // The folder wins over a sibling note of the same name, as before; the
+  // note itself is reached by its own name.
+  assert.equal(
+    await resolve("/projects/reading"),
+    href("projects", "reading", "index.md"),
+  );
+  assert.equal(
+    await resolve("/projects/reading.md"),
+    href("projects", "reading.md"),
+  );
+  // `Index.md` is the folder note only where the disk ignores case; the index
+  // ignores case everywhere (the one recorded split besides a sibling note).
+  const caseless = await stat(join(directory, "projects", "Case", "index.md"))
+    .then(() => true)
+    .catch(() => false);
+  assert.equal(
+    (await resolve("/projects/Case/"))?.toLowerCase(),
+    caseless ? href("projects", "Case", "index.md").toLowerCase() : undefined,
+  );
+  assert.equal(await resolve("/projects/odd/"), undefined);
+  assert.deepEqual(revealed, [
+    ...(caseless ? [] : [join(directory, "projects", "Case")]),
+    join(directory, "projects", "odd"),
   ]);
 });

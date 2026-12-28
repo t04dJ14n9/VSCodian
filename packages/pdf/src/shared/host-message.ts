@@ -7,8 +7,8 @@
  * What a bad field does follows what the viewer did with it before:
  *
  * - A field the viewer reads with a default keeps that default (the toolbar,
- *   the view settings, the side panel, the page colours, the bookmarks and the
- *   backlinks), because the same normalisers run here.
+ *   the view settings, the side panel, the page colours and the backlinks),
+ *   because the same normalisers run here.
  * - A box or an offset in a `goTo` that is unusable is dropped: the page still
  *   opens.
  * - Anything else, which has no default (a number that names a request, a
@@ -19,8 +19,12 @@
  * messages from optional parts.
  */
 import { ANNOTATION_HOST_PARSERS } from "./annotation-messages";
-import { parsePdfBacklinksMessage } from "./backlink-messages";
+import {
+  parseNotePreview,
+  parsePdfBacklinksMessage,
+} from "./backlink-messages";
 import { parseLoadMessage } from "./load-message";
+import { parseNoteTextRequest } from "./note-text-messages";
 import type { HostMessage } from "./messages";
 import { parsePageColors } from "./page-colors";
 import { parsePdfLocation } from "./pdf-location";
@@ -68,6 +72,7 @@ const HOST_PARSERS: { readonly [K in HostMessage["type"]]: Parser } = {
       : undefined,
   lookUpRequest: () => ({ type: "lookUpRequest" }),
   reportSelection: () => ({ type: "reportSelection" }),
+  noteText: parseNoteTextRequest,
   zen: (message) =>
     typeof message.on === "boolean"
       ? { type: "zen", on: message.on }
@@ -81,6 +86,7 @@ const HOST_PARSERS: { readonly [K in HostMessage["type"]]: Parser } = {
   ...ANNOTATION_HOST_PARSERS,
   ...SIDE_PANEL_HOST_PARSERS,
   pdfBacklinks: parsePdfBacklinksMessage,
+  notePreview: parseNotePreview,
 };
 
 /** Whether `type` names a message the extension sends (not `constructor`, not a stranger's). */

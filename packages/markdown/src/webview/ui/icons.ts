@@ -21,7 +21,7 @@ import {
   Forward,
   ChevronRight,
   Text,
-  FileQuestion,
+  Braces,
   Plus,
   Star,
   Heart,
@@ -35,11 +35,12 @@ import {
   Code,
   Link,
   Hash,
+  Highlighter,
   type IconNode,
 } from "lucide";
 import {
   inferPropertyKind,
-  type PropertyKind,
+  type DisplayPropertyKind,
 } from "../../markdown/properties/types";
 
 const calloutIcons: Record<string, IconNode> = {
@@ -56,6 +57,7 @@ const calloutIcons: Record<string, IconNode> = {
   bug: Bug,
   example: List,
   quote: Quote,
+  pdf: Highlighter,
 };
 
 const customCalloutIcons: Record<string, IconNode> = {
@@ -93,6 +95,7 @@ const customCalloutIcons: Record<string, IconNode> = {
   code: Code,
   link: Link,
   hash: Hash,
+  highlighter: Highlighter,
 };
 
 // lucide >= 1.0 icon nodes hold only the children; the root <svg> attributes are ours.
@@ -107,7 +110,7 @@ const svgAttributes = {
   "stroke-linecap": "round",
   "stroke-linejoin": "round",
 };
-function iconHTML(node: IconNode, cls: string): string {
+export function iconHTML(node: IconNode, cls: string): string {
   const attributes = (
     attrs: Record<string, string | number | undefined>,
   ): string =>
@@ -154,15 +157,10 @@ export function resolveCalloutIcon(rawName: string): string | undefined {
 export function propertyIcon(
   name: string,
   value: unknown,
-  kind: PropertyKind | "unknown" = inferPropertyKind(name, value),
+  kind: DisplayPropertyKind = inferPropertyKind(name, value),
 ): string {
-  if (kind === "unknown") {
-    return iconHTML(FileQuestion, "property-icon").replace(
-      "<svg",
-      `<svg data-lucide="file-question"`,
-    );
-  }
-  const icons: Record<PropertyKind, [IconNode, string]> = {
+  const icons: Record<DisplayPropertyKind, [IconNode, string]> = {
+    json: [Braces, "braces"],
     text: [Text, "text"],
     list: [List, "list"],
     number: [Binary, "binary"],

@@ -10,8 +10,8 @@ const escape = (s: string) =>
  * fired `load`, and a module script's whole import graph delays that
  * (`import()` does not), which would hold the snapshot back until the editor
  * was nearly up. Host messages that arrive before the editor's own listener
- * exists are kept in `window.lumiereEarlyMessages` for webview/transport.ts.
- * The script also takes the page's one VS Code API (`window.lumiereVsCodeApi`,
+ * exists are kept in `window.vscodianEarlyMessages` for webview/transport.ts.
+ * The script also takes the page's one VS Code API (`window.vscodianVsCodeApi`,
  * which webview/main.ts then uses) to see whether the webview was restored
  * with a view of its own: it opens elsewhere than the top, so no snapshot.
  */
@@ -19,11 +19,11 @@ function importEditor(entry: string): string {
   const url = JSON.stringify(entry).replaceAll("<", "\\u003c");
   const drop = `document.querySelector(".${SNAPSHOT_CLASS}")?.remove()`;
   return (
-    `(()=>{const api=acquireVsCodeApi();window.lumiereVsCodeApi=api;` +
+    `(()=>{const api=acquireVsCodeApi();window.vscodianVsCodeApi=api;` +
     `if(api.getState()!==undefined){${drop}}` +
     `const early={queue:[],stop(){removeEventListener("message",keep)}};` +
     `function keep(event){if(early.queue.length<1000){early.queue.push(event)}}` +
-    `addEventListener("message",keep);window.lumiereEarlyMessages=early;` +
+    `addEventListener("message",keep);window.vscodianEarlyMessages=early;` +
     `import(${url}).catch((error)=>{${drop};early.stop();console.error(error)})})()`
   );
 }
@@ -49,7 +49,7 @@ export function webviewHTML(
   const script = snapshot
     ? `<script nonce="${nonce}">${importEditor(entry)}</script>`
     : `<script type="module" nonce="${nonce}" src="${escape(entry)}"></script>`;
-  return `<!doctype html><html lang="${escape(l10nLanguage())}"><head><meta charset="UTF-8">${l10nMeta()}<meta http-equiv="Content-Security-Policy" content="${escape(policy)}"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="${escape(panel.asset("webview/editor.css"))}">${preloads(panel, nonce, hasFrontmatter)}<style>html,body,#app{height:100%;margin:0;background:var(--vscode-editor-background,transparent)}</style></head><body><main id="app" data-pdfium-wasm="${escape(panel.pdfEngine ?? panel.asset("webview/embedpdf.wasm"))}">${snapshot}</main>${script}</body></html>`;
+  return `<!doctype html><html lang="${escape(l10nLanguage())}"><head><meta charset="UTF-8">${l10nMeta()}<meta http-equiv="Content-Security-Policy" content="${escape(policy)}"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="${escape(panel.asset("webview/editor.css"))}">${preloads(panel, nonce, hasFrontmatter)}<style>html,body,#app{height:100%;margin:0;background:var(--vscode-editor-background,transparent)}</style></head><body><main id="app" data-pdfium-wasm="${escape(panel.pdfEngine)}">${snapshot}</main>${script}</body></html>`;
 }
 
 /**
@@ -67,11 +67,11 @@ function preloads(
   nonce: string,
   hasFrontmatter: () => boolean,
 ): string {
-  const optional = panel.preloadWithFrontmatter ?? [];
+  const optional = panel.preloadWithFrontmatter;
   const skipped = new Set(
     optional.length > 0 && !hasFrontmatter() ? optional : [],
   );
-  return (panel.preload ?? [])
+  return panel.preload
     .filter((file) => !skipped.has(file))
     .map(
       (file) =>

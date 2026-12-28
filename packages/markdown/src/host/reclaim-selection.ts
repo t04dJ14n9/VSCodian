@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { SourceCoordinates } from "../shared/document/coordinates";
-import { reclaimKey } from "./reclaim-tabs";
+import { reclaimKey, showsNatively } from "./reclaim-tabs";
 
 export interface NativeSelection {
   at: number;
@@ -20,20 +20,21 @@ export function nativeViewportTopLine(
   return line;
 }
 
-export function nativeSelectionRange(
+/** The active text editor, if it is the one `tab` shows the note in. */
+export function nativeEditorOf(
   tab: vscode.Tab,
   uri: string,
-  tabUri: (tab: vscode.Tab) => string | undefined,
-): NativeSelection | undefined {
+): vscode.TextEditor | undefined {
   const editor = vscode.window.activeTextEditor;
-  if (
-    !editor ||
-    editor.viewColumn !== tab.group.viewColumn ||
-    editor.document.uri.toString() !== uri ||
-    tabUri(tab) !== uri
-  ) {
-    return undefined;
-  }
+  return editor?.viewColumn === tab.group.viewColumn &&
+    editor.document.uri.toString() === uri &&
+    showsNatively(tab, uri)
+    ? editor
+    : undefined;
+}
+
+/** What a text editor selects and shows; also of one no longer on screen. */
+export function selectionOf(editor: vscode.TextEditor): NativeSelection {
   const document = editor.document;
   const coordinates = new SourceCoordinates(document.getText());
   const at = coordinates.toEditor(document.offsetAt(editor.selection.start));
@@ -45,7 +46,7 @@ export function nativeSelectionRange(
 
 /**
  * Whether a command's selection change in a text editor (Go to Symbol, a
- * Search result) should move the note into Lumiere. The policy decides first:
+ * Search result) should move the note into VSCodian. The policy decides first:
  * it fires in every text editor, and most are not notes, while reading the
  * selection copies and splits the whole document.
  */
@@ -56,110 +57,68 @@ export function shouldTransferSelection(
   return reclaims() && hasTarget();
 }
 
-/** A Search match has both ends. A caret, including one at offset 0, does not. */
-function hasRangeSelection(selection: NativeSelection | undefined): boolean {
-  return selection?.to !== undefined && selection.to > selection.at;
-}
+/** Longest wait for a command's caret; some hosts never report it. */
+const COMMAND_CARET_TIMEOUT_MS = 250;
 
-/** Longest wait for the text editor to report; it never does in some hosts. */
-const EDITOR_REPORT_TIMEOUT_MS = 250;
-/**
- * Wait after the text editor reports without a range. Search puts its range
- * in the editor's first snapshot or in a selection event right after it. An
- * open from Quick Open, the Explorer or a link never has one, and would
- * otherwise sit out the full timeout with its Lumiere tab not yet requested.
- */
-const RANGE_SETTLE_MS = 40;
+type SelectionWait = "immediate" | "command";
 
-interface PendingWait {
-  fallback: ReturnType<typeof setTimeout>;
-  settling: boolean;
-  waitForCommand: boolean;
-}
-
-type SelectionWait = "immediate" | "text" | "command";
-
-function pendingWait(open: () => void, waitForCommand: boolean): PendingWait {
-  return {
-    fallback: setTimeout(open, EDITOR_REPORT_TIMEOUT_MS),
-    settling: false,
-    waitForCommand,
-  };
-}
+type Transfer = (tab: vscode.Tab, uri: string) => void;
 
 type ScheduleOptions = {
-  open: (tab: vscode.Tab, uri: string) => void;
-  readSelection: (tab: vscode.Tab, uri: string) => NativeSelection | undefined;
-  waitForTextSelection: () => boolean;
+  open: Transfer;
 };
 
-function clearPendingWaits(waiting: Map<string, PendingWait>): void {
-  for (const pending of waiting.values()) {
-    clearTimeout(pending.fallback);
-  }
-  waiting.clear();
-}
-
 export function createReclaimScheduler(options: ScheduleOptions) {
-  const waiting = new Map<string, PendingWait>();
+  const waiting = new Map<string, ReturnType<typeof setTimeout>>();
   const finish = (tab: vscode.Tab, uri: string): void => {
     const key = reclaimKey(uri, tab.group.viewColumn);
-    const pending = waiting.get(key);
-    if (pending) {
-      clearTimeout(pending.fallback);
+    if (waiting.has(key)) {
+      clearTimeout(waiting.get(key));
       waiting.delete(key);
       options.open(tab, uri);
     }
   };
   const ready = (tab: vscode.Tab, uri: string, command = false): boolean => {
-    const pending = waiting.get(reclaimKey(uri, tab.group.viewColumn));
-    if (!pending) {
+    if (!command || !waiting.has(reclaimKey(uri, tab.group.viewColumn))) {
       return false;
     }
-    const selection = options.readSelection(tab, uri);
-    if (pending.waitForCommand ? command : hasRangeSelection(selection)) {
-      finish(tab, uri);
-      return true;
-    }
-    if (!pending.waitForCommand && selection && !pending.settling) {
-      pending.settling = true;
-      clearTimeout(pending.fallback);
-      pending.fallback = setTimeout(() => finish(tab, uri), RANGE_SETTLE_MS);
-    }
-    return false;
+    finish(tab, uri);
+    return true;
   };
+  /** `silent` is run instead of `open` when a command's caret does not come. */
   const schedule = (
     tab: vscode.Tab,
     uri: string,
     mode: SelectionWait,
+    silent?: Transfer,
   ): void => {
     const key = reclaimKey(uri, tab.group.viewColumn);
-    clearTimeout(waiting.get(key)?.fallback);
-    if (
-      mode === "immediate" ||
-      (mode === "text" && !options.waitForTextSelection())
-    ) {
+    clearTimeout(waiting.get(key));
+    if (mode === "immediate") {
       waiting.delete(key);
       options.open(tab, uri);
       return;
     }
     // VS Code can rebuild a Tab object before the matching caret arrives.
-    const pending = pendingWait(() => finish(tab, uri), mode === "command");
-    waiting.set(key, pending);
-    if (mode === "text" && !ready(tab, uri)) {
-      // Search may set the initial selection after the tab event, without
-      // emitting another notification. Sample it on the next turn as well.
+    waiting.set(
+      key,
       setTimeout(() => {
-        if (waiting.get(key) === pending) {
-          ready(tab, uri);
+        if (!silent) {
+          finish(tab, uri);
+          return;
         }
-      }, 0);
-    }
+        waiting.delete(key);
+        silent(tab, uri);
+      }, COMMAND_CARET_TIMEOUT_MS),
+    );
   };
   return {
     schedule,
     ready,
-    dispose: () => clearPendingWaits(waiting),
+    dispose: () => {
+      waiting.forEach((timer) => clearTimeout(timer));
+      waiting.clear();
+    },
   };
 }
 
@@ -191,9 +150,7 @@ export function registerSelectionReclaim(options: {
   const activation = vscode.window.onDidChangeActiveTextEditor((editor) => {
     const tab = vscode.window.tabGroups.activeTabGroup.activeTab;
     if (editor && tab) {
-      const uri = editor.document.uri.toString();
-      options.ready(tab, uri);
-      options.capture(tab, uri);
+      options.capture(tab, editor.document.uri.toString());
     }
   });
   return vscode.Disposable.from(selection, activation);

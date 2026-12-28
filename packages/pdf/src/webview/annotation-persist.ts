@@ -16,12 +16,11 @@ import {
 } from "../shared/annotation-store";
 import { standaloneBuffer } from "../shared/standalone-buffer";
 
-/** What bringing back Lumiere's annotations from the store file did. */
+/** What bringing back VSCodian's annotations from the store file did. */
 export type Restored =
   | { kind: "unreadable" }
   | {
       kind: "restored";
-      legacy: boolean;
       annotations: readonly Annotation[];
       refMap: Awaited<ReturnType<AnnotationCapability["import"]>>["refMap"];
       /** Annotations, or parts of them, the file held that could not be restored. */
@@ -43,7 +42,7 @@ export async function restoreStoredAnnotations(
     return { kind: "unreadable" };
   }
   const result = await annotation.import(stored.bundle, {
-    pages: stored.pages,
+    pages: "same",
     history: false,
     opId,
   });
@@ -53,14 +52,13 @@ export async function restoreStoredAnnotations(
   );
   return {
     kind: "restored",
-    legacy: stored.pages === "by-position",
     annotations: result.annotations,
     refMap: result.refMap,
-    lost: stored.skipped + dropped.length,
+    lost: dropped.length,
   };
 }
 
-/** Lumiere's annotations as the store file's text, or null when there are none. */
+/** VSCodian's annotations as the store file's text, or null when there are none. */
 export async function exportStoreText(
   annotation: AnnotationCapability,
   ownership: Pick<AnnotationOwnership, "isOwn">,
@@ -97,7 +95,7 @@ async function exportOwned(
 }
 
 /**
- * The PDF with every annotation shown, Lumiere's and its own. Incremental
+ * The PDF with every annotation shown, VSCodian's and its own. Incremental
  * (EmbedPDF's default): the original bytes stay as they were and the changes
  * are appended, so a signed PDF stays valid.
  */

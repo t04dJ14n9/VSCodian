@@ -21,22 +21,8 @@ import { t } from "@workshop/l10n";
 export function createHostDocuments(documents: NativeDocuments): HostDocuments {
   return {
     fingerprint: (text) => createHash("sha256").update(text).digest("hex"),
-    apply: async (document, edits) => {
-      const native = documents.native(document);
-      const toSource = nativeEditOffsets(document);
-      const edit = new vscode.WorkspaceEdit();
-      for (const change of edits) {
-        edit.replace(
-          native.uri,
-          new vscode.Range(
-            native.positionAt(toSource(change.from)),
-            native.positionAt(toSource(change.to)),
-          ),
-          change.insert,
-        );
-      }
-      return vscode.workspace.applyEdit(edit);
-    },
+    apply: (document, edits) => applyAll(documents, [{ document, edits }]),
+    applyAll: (changes) => applyAll(documents, changes),
     onChange: (listener) =>
       toDisposer(
         vscode.workspace.onDidChangeTextDocument((event) =>
@@ -78,6 +64,30 @@ export function createHostDocuments(documents: NativeDocuments): HostDocuments {
   };
 }
 
+function applyAll(
+  documents: NativeDocuments,
+  changes: Parameters<HostDocuments["applyAll"]>[0],
+): Promise<boolean> {
+  const edit = new vscode.WorkspaceEdit();
+  for (const { document, edits } of changes) {
+    const native = documents.native(document);
+    const toSource = nativeEditOffsets(document);
+    for (const change of edits) {
+      edit.replace(
+        native.uri,
+        new vscode.Range(
+          native.positionAt(toSource(change.from)),
+          native.positionAt(toSource(change.to)),
+        ),
+        change.insert,
+      );
+    }
+  }
+  // VS Code checks each open document's version and refuses the whole edit
+  // when one moved on.
+  return Promise.resolve(vscode.workspace.applyEdit(edit));
+}
+
 const onWillRename: HostDocuments["onWillRename"] = (listener) => {
   const pending: PendingLinkUpdates = new Map();
   const subscription = vscode.workspace.onWillRenameFiles((event) => {
@@ -90,15 +100,15 @@ const onWillRename: HostDocuments["onWillRename"] = (listener) => {
         // unchanged and not dirty. Capture expected text now; after rename
         // apply+save every note ourselves (Obsidian writes to disk). Still
         // return closed-note edits for Preview listing / OK undo grouping;
-        // Lumiere-open tabs stay out of waitUntil so a failed custom-editor
+        // VSCodian-open tabs stay out of waitUntil so a failed custom-editor
         // apply cannot abort the whole batch.
-        const lumiere = lumiereOpenUris();
+        const vscodian = vscodianOpenUris();
         const current = await scheduleLinkUpdatesAfterRename(
           files,
           renames,
           pending,
         );
-        return workspaceEdit(current.filter((file) => !lumiere.has(file.uri)));
+        return workspaceEdit(current.filter((file) => !vscodian.has(file.uri)));
       }),
     );
   });
@@ -130,8 +140,8 @@ function renamePairs(
  */
 type PendingLinkUpdates = Map<string, vscode.Disposable>;
 
-/** URIs that currently have a Lumiere custom editor tab. */
-function lumiereOpenUris(): Set<string> {
+/** URIs that currently have a VSCodian custom editor tab. */
+function vscodianOpenUris(): Set<string> {
   const uris = new Set<string>();
   for (const group of vscode.window.tabGroups.all) {
     for (const tab of group.tabs) {

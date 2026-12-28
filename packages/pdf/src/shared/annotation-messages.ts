@@ -1,5 +1,5 @@
 /**
- * Host ↔ viewer messages about annotations: Lumiere's own kept in a file
+ * Host ↔ viewer messages about annotations: VSCodian's own kept in a file
  * beside the PDF (`annotation-store`), and the PDF written with them only
  * when the reader asks. Validation lives here so messages.ts stays under
  * the file size limit.
@@ -20,7 +20,7 @@ export type AnnotationViewerMessage =
   /** The PDF the host asked for to overwrite the open file could not be made. */
   | { type: "annotationWriteFailed"; load: number; message: string }
   /**
-   * Lumiere's own annotations as the store file's text; null when there are
+   * VSCodian's own annotations as the store file's text; null when there are
    * none. `sha256` names the bytes they were made on, whose file they go to.
    */
   | {
@@ -28,9 +28,20 @@ export type AnnotationViewerMessage =
       load: number;
       sha256: string;
       save: number;
-      migrate?: true;
       upsert: string[];
       remove: string[];
+      text: string | null;
+    }
+  /**
+   * A note still being typed for the annotation `id` of the file kept for
+   * `sha256`; null when there is nothing to keep any more. The host writes it
+   * only if the page goes before a save with that annotation arrives.
+   */
+  | {
+      type: "annotationNoteDraft";
+      load: number;
+      sha256: string;
+      id: string;
       text: string | null;
     }
   /** The PDF with its annotations, for a new file (Export Annotated Copy). */
@@ -56,7 +67,7 @@ export type AnnotationHostMessage =
     }
   | { type: "annotationRetry"; load: number }
   /**
-   * Another editor of the same PDF saved Lumiere's annotations: the file kept
+   * Another editor of the same PDF saved VSCodian's annotations: the file kept
    * for `sha256` now holds `text` (null: no file). The viewer shows the same
    * and retires the numbered edits when this is its own save.
    */
@@ -114,7 +125,6 @@ export const ANNOTATION_VIEWER_PARSERS: {
     isLoad(message.load) &&
     isSha256(message.sha256) &&
     isLoad(message.save) &&
-    (message.migrate === undefined || message.migrate === true) &&
     validIds(message.upsert) &&
     validIds(message.remove) &&
     (message.text === null ||
@@ -126,11 +136,27 @@ export const ANNOTATION_VIEWER_PARSERS: {
           sha256: message.sha256,
           text: message.text,
           save: message.save,
-          ...(message.migrate === true ? { migrate: true } : {}),
           upsert: message.upsert,
           remove: message.remove,
         }
       : undefined,
+  annotationNoteDraft: (message) => {
+    const { load, sha256, id, text } = message;
+    return isLoad(load) &&
+      isSha256(sha256) &&
+      validIds([id]) &&
+      (text === null ||
+        (typeof text === "string" &&
+          text.length <= MAX_ANNOTATION_STORE_LENGTH))
+      ? {
+          type: "annotationNoteDraft",
+          load,
+          sha256,
+          id: id as string,
+          text,
+        }
+      : undefined;
+  },
   annotationExport: (message) => {
     const data = asStandaloneArrayBuffer(message.data);
     return isLoad(message.load) &&

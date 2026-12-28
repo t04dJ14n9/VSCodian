@@ -49,7 +49,7 @@ export interface SettingEntry {
 }
 
 /** The prefix of every key this extension contributes. */
-export const SETTING_PREFIX = "lumiere.pdf.";
+export const SETTING_PREFIX = "vscodian.pdf.";
 const PREFIX = SETTING_PREFIX;
 
 const words = (text: string): string =>
@@ -227,6 +227,7 @@ const TYPE_CHECKS: Readonly<Record<string, (value: unknown) => boolean>> = {
   number: (value) => typeof value === "number" && Number.isFinite(value),
   integer: (value) => typeof value === "number" && Number.isInteger(value),
   array: (value) => Array.isArray(value),
+  object: (value) => typeof value === "object" && !Array.isArray(value),
 };
 
 function rangeProblem(

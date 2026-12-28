@@ -1,4 +1,4 @@
-/** `list_pdf_annotations`: Lumiere's marks on a PDF of the workspace, read from their file. */
+/** `list_pdf_annotations`: VSCodian's marks on a PDF of the workspace, read from their file. */
 import {
   annotationKey,
   pageRefsEqual,
@@ -18,7 +18,7 @@ import { parseAnnotations } from "../../../../../shared/annotation-store";
 import type { PageRect, ViewRect } from "../../../../../shared/geometry";
 import { quoteBoxes } from "../../../../../shared/region-reader";
 import { formatPdfDeepLink } from "../../../../../shared/text-fragment";
-import type { VscodePdfFiles } from "../../../../pdf-files";
+import type { PdfFiles } from "../../../../../shared/host";
 import { MAX_TEXT_PDF_BYTES } from "../../../../pdf-text/reader";
 import { displayPath } from "../../../../workspace-files";
 import type { BridgeDeps } from "../deps";
@@ -50,10 +50,10 @@ export function registerListPdfAnnotations(
   server.registerTool(
     "list_pdf_annotations",
     {
-      title: "Lumiere's marks on a PDF",
+      title: "VSCodian's marks on a PDF",
       description:
-        "The highlights, underlines, notes and other marks Lumiere keeps for a PDF in the workspace, read from " +
-        "their file (.lumiere/pdf-annotations/<sha256>.json by default) for the PDF's SHA-256, so the PDF need not " +
+        "The highlights, underlines, notes and other marks VSCodian keeps for a PDF in the workspace, read from " +
+        "their file (.vscodian/pdf-annotations/<sha256>.json by default) for the PDF's SHA-256, so the PDF need not " +
         "be open; the file is what the viewer last saved. Not the annotations written inside the PDF itself. " +
         "Returns { file, sha256, count, marks: [{ page, kind, color?, text?, note?, created?, link }] } in reading order " +
         "(page, then top to bottom). `kind` is the mark's type (highlight, underline, strikeout, squiggly, text, " +
@@ -91,7 +91,7 @@ async function listAnnotations(path: string | undefined, deps: BridgeDeps) {
 
 /** The hash of a PDF that is not open (an open one reports its own). */
 async function hashOf(
-  files: VscodePdfFiles,
+  files: PdfFiles,
   uri: vscode.Uri,
   file: string,
 ): Promise<string> {
@@ -101,7 +101,7 @@ async function hashOf(
   }
   if (size > MAX_TEXT_PDF_BYTES) {
     throw new ToolError(
-      `${file} is larger than ${MAX_TEXT_PDF_BYTES / 2 ** 20} MB and is not open, so its SHA-256 (which names its marks' file) is not known: ask the user to open it in Lumiere.`,
+      `${file} is larger than ${MAX_TEXT_PDF_BYTES / 2 ** 20} MB and is not open, so its SHA-256 (which names its marks' file) is not known: ask the user to open it in VSCodian.`,
     );
   }
   return files.hash(uri.toString()).catch(() => {
@@ -111,7 +111,7 @@ async function hashOf(
 
 /** The marks of the PDF's file; none when it has none. */
 async function storedMarks(
-  files: VscodePdfFiles,
+  files: PdfFiles,
   uri: vscode.Uri,
   sha256: string,
   file: string,
@@ -129,7 +129,7 @@ async function storedMarks(
     // Damaged: said below, as for a file of another kind.
   }
   throw new ToolError(
-    `The file of Lumiere's marks for ${file} could not be read (damaged, or written by a newer Lumiere).`,
+    `The file of VSCodian's marks for ${file} could not be read (damaged, or not an EmbedPDF annotation bundle).`,
   );
 }
 

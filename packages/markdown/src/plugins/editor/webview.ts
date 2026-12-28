@@ -16,7 +16,12 @@ import { config as editorConfig } from "./manifest";
 import { ExtensionRegistry } from "./extensions";
 import { ViewContributions } from "./contributions";
 import { createMenu } from "../../webview/ui/menu";
-import { Compartment, EditorState, Prec } from "@codemirror/state";
+import {
+  EditorSelection,
+  Compartment,
+  EditorState,
+  Prec,
+} from "@codemirror/state";
 import { EditorView, drawSelection, keymap } from "@codemirror/view";
 import { getSyncedVersion, sendableUpdates } from "@codemirror/collab";
 import type { Context, Plugin, Infer } from "@workshop/core";
@@ -29,6 +34,7 @@ import { registerViewPersistence } from "./persistence";
 import { createViewState } from "./view-state";
 import { indentationDom, indentationKeymap } from "./indent-capture";
 import { lineStartKeymap } from "./line-start";
+import { propertiesKeymap } from "../../markdown/move-lines";
 import { findExtension, openFind } from "./find";
 import { keepFindKey } from "./find-keys";
 import { keepSelectAllInEditor } from "./select-all";
@@ -40,14 +46,17 @@ import {
   selectAll,
 } from "@codemirror/commands";
 import { isVimInsertMode } from "../../shared/vim-hooks";
+import { caretScroll } from "./caret-scroll";
 import { caretExtension } from "./caret-view";
 import { menuSelectionContext } from "./menu-context";
 import { reportWebviewFocus } from "./focus-report";
 import { selectionDragScroll } from "./drag-scroll";
+import { multipleCarets } from "./multiple-carets";
 import { focusOpensKeyboard } from "../../webview/ui/soft-keyboard";
-import { chromeInsetMargins } from "../../webview/ui/chrome-inset";
+import { caretPlaced, gutterKeepsFocus } from "../../webview/ui/editor-focus";
 import {
   placeOpeningSelection,
+  showAgain,
   type OpeningSelection,
 } from "./opening-selection";
 import { t } from "@workshop/l10n";
@@ -66,14 +75,6 @@ interface EditorConfig {
   /** Search match to show on the first paint, before a later reveal. */
   openingSelection?: OpeningSelection;
 }
-/** More than one caret, as in Obsidian and VS Code; Alt-click adds one. */
-const multipleCarets = [
-  EditorState.allowMultipleSelections.of(true),
-  EditorView.clickAddsSelectionRange.of(
-    (event) => event.altKey && !event.metaKey && !event.ctrlKey,
-  ),
-];
-
 export const editorWebview: Plugin<EditorConfig> = {
   name: "editor",
   inject: { required: ["document", "markdown", "rpc"] },
@@ -135,7 +136,11 @@ export const editorWebview: Plugin<EditorConfig> = {
       config,
     );
     registerJumpRecorder(ctx, editor, presentation);
-    registerReveal(ctx, view);
+    // What was last asked for, shown again after the listeners that draw the
+    // blocks once the features have loaded.
+    let show: (() => void) | undefined;
+    ctx.on("editor/featuresLoaded", () => queueMicrotask(() => show?.()));
+    registerReveal(ctx, view, () => (show = showAgain(view)));
     ctx.effect(() => keepSelectAllInEditor(view.dom.ownerDocument));
     registerEditKeyOwnership(ctx, view);
     registerFindKeyOwnership(ctx, view);
@@ -145,7 +150,7 @@ export const editorWebview: Plugin<EditorConfig> = {
     }
     // Before the first frame: otherwise the note paints at the top and the
     // Search reveal then jumps it to the match.
-    placeOpeningSelection(view, config.openingSelection);
+    show = placeOpeningSelection(view, config.openingSelection);
   },
 };
 
@@ -206,6 +211,9 @@ function createEditorView(
       doc: config.text,
       extensions: [
         pluginExtensions.of([]),
+        // Here, not with Live Preview: the caret is placed in either mode.
+        caretPlaced,
+        gutterKeepsFocus,
         settings.of(
           settingsExtensions(editorConfig.parse(config.editor ?? {})),
         ),
@@ -222,6 +230,7 @@ function createEditorView(
         sideInset,
         selectionDragScroll,
         caretExtension(),
+        caretScroll(),
         findExtension(),
         EditorView.lineWrapping,
         // VS Code's own Cut, Copy and Paste stay in the menu, as in
@@ -234,7 +243,6 @@ function createEditorView(
           }),
         }),
         menuSelectionContext,
-        chromeInsetMargins,
         Prec.lowest(EditorView.contentAttributes.of({ spellcheck: "false" })),
         // BH-040/047: Tab/Shift+Tab and Mod-[/] via DOM so Vim cannot swallow indent.
         indentationDom(),
@@ -242,6 +250,7 @@ function createEditorView(
           keymap.of([
             ...indentationKeymap,
             ...lineStartKeymap,
+            ...propertiesKeymap,
             ...defaultKeymap,
           ]),
         ),
@@ -325,7 +334,11 @@ function registerSyncStatus(ctx: Context, parent: HTMLElement): void {
   });
 }
 
-function registerReveal(ctx: Context, view: EditorView): void {
+function registerReveal(
+  ctx: Context,
+  view: EditorView,
+  revealed: () => void,
+): void {
   ctx.effect(() =>
     ctx.rpc.handle(
       protocol,
@@ -353,9 +366,11 @@ function registerReveal(ctx: Context, view: EditorView): void {
           }
           view.dispatch({
             selection: { anchor: from, head: to },
-            scrollIntoView: true,
+            // A range taller than the view shows its start, not its end.
+            effects: EditorView.scrollIntoView(EditorSelection.range(to, from)),
           });
         });
+        revealed();
         const applied = view.state;
         const stamp = readerStamp(view);
         return (

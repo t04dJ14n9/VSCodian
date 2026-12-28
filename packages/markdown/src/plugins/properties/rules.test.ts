@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   inferPropertyKind,
+  propertyTypes,
   propertyNameAvailable,
   canSetPropertyType,
 } from "../../markdown/properties/types";
@@ -10,7 +11,11 @@ import { normalizeListInput } from "./list-values";
 import { propertyNameSuggestions } from "./name-suggestions";
 import { vaultPropertyNames } from "./property-names";
 import { clipboardProperties } from "./clipboard-values";
-import { propertyTypeChoices, propertyRowMenu } from "./row-menu";
+import {
+  propertyTypeChoices,
+  propertyRowMenu,
+  selectionTypeChoices,
+} from "./row-menu";
 import { propertyHeadingMenu } from "./order";
 import { propertyTabDestination } from "./row-navigation";
 import type { PropertyContext } from "./context";
@@ -213,4 +218,48 @@ test("menu clipboard paste accepts property mappings and rejects unsafe or inval
   ]) {
     assert.equal(clipboardProperties(text), undefined);
   }
+});
+
+test("JSON is inferred from maps and mixed lists, never assigned by name", () => {
+  assert.equal(inferPropertyKind("data", { id: 1 }), "json");
+  const items = [null, "link", { id: 2 }];
+  assert.equal(inferPropertyKind("data", items, { data: "text" }), "json");
+  assert.equal(inferPropertyKind("data", [null, "link", 2]), "list");
+  assert.equal(propertyTypes({ data: "json" }), false);
+  assert.equal(canSetPropertyType("data", "json"), false);
+  const choices = propertyTypeChoices("data", editor({ data: "list" }), items);
+  assert.deepEqual(
+    choices.filter((item) => item.checked).map((item) => item.label),
+    ["JSON"],
+  );
+  assert.ok(choices.every((item) => item.disabled && !item.run));
+  assert.ok(
+    !propertyTypeChoices("data", editor(), "a").some(
+      (item) => item.label === "JSON",
+    ),
+  );
+});
+
+test("with several rows selected, Property type sets the type of each", () => {
+  const set: [string, string | null][] = [];
+  const service = {
+    source: "current",
+    set: () => true,
+    setType: (key: string, kind: string | null) => {
+      set.push([key, kind]);
+    },
+  };
+  const choices = selectionTypeChoices(["due", "开始"], service);
+  assert.ok(choices.every((item) => !item.checked && !item.disabled));
+  choices.find((item) => item.label === "Date")!.run!();
+  choices.find((item) => item.label === "Automatic")!.run!();
+  assert.deepEqual(set, [
+    ["due", "date"],
+    ["开始", "date"],
+    ["due", null],
+    ["开始", null],
+  ]);
+  const locked = selectionTypeChoices(["due", "tags"], service);
+  assert.ok(locked.every((item) => item.disabled));
+  assert.ok(!locked.some((item) => item.label === "Automatic"));
 });

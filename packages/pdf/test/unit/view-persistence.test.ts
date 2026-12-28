@@ -45,7 +45,8 @@ function open(preferences: ViewPreferences) {
     } as never,
     {
       extensionUri: vscode.Uri.file("/extension") as never,
-      toolbar: { mode: "chrome", dock: "bottom" },
+      toolbar: { mode: "chrome" },
+      saveSidePanel: () => undefined,
       settings: preferences.settings(uri),
       position: preferences.position(uri),
       savePosition: (position) => preferences.save(uri, position),
@@ -129,7 +130,7 @@ test("view defaults inherit editor smoothScrolling and explicit PDF false overri
   );
   const uri = vscode.Uri.parse("memory://same.pdf") as never;
   assert.equal(preferences.settings(uri).smoothScrolling, true);
-  vscode.configuration.set("lumiere.pdf.view.smoothScrolling", false);
+  vscode.configuration.set("vscodian.pdf.view.smoothScrolling", false);
   assert.equal(preferences.settings(uri).smoothScrolling, false);
   preferences.dispose();
   vscode.configuration.clear();
@@ -150,17 +151,14 @@ test("view settings follow editor.scrollPredominantAxis, which is on unless turn
   vscode.configuration.clear();
 });
 
-test("recreated webviews receive the current toolbar mode and dock after loading bytes", async () => {
+test("recreated webviews receive the current toolbar mode after loading bytes", async () => {
   const preferences = new ViewPreferences(
     memory() as never,
     { all: [] } as never,
   );
   const viewer = open(preferences);
   await viewer.receive({ type: "ready", mac: false });
-  for (const toolbar of [
-    { mode: "chrome", dock: "bottom" },
-    { mode: "none", dock: "right" },
-  ] as const) {
+  for (const toolbar of [{ mode: "chrome" }, { mode: "none" }] as const) {
     viewer.panel.setToolbar(toolbar);
     viewer.messages.length = 0;
     await viewer.receive({ type: "ready", mac: false });
@@ -234,7 +232,7 @@ test("saved positions carry a schema version; other versions and malformed value
   preferences.save(uri, position);
   await new Promise((resolve) => setImmediate(resolve));
   // Every PDF's place is in one entry, by URI.
-  const key = "lumiere.pdf.readingPositions";
+  const key = "vscodian.pdf.readingPositions";
   const name = String(uri);
   assert.deepEqual(state.keys(), [key]);
   const saved = state.get(key) as Record<string, { version?: number }>;

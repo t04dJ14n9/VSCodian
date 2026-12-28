@@ -1,7 +1,7 @@
 /**
  * Writes (or with --check, verifies) the extension's `contributes` in
- * package.json: Lumiere's, generated from its plugin manifests,
- * followed by Lumiere PDF's, kept in packages/pdf/contributes.json.
+ * package.json: VSCodian's, generated from its plugin manifests,
+ * followed by VSCodian PDF's, kept in packages/pdf/contributes.json.
  * Each product keeps its own settings section.
  */
 import { readFileSync, writeFileSync } from "node:fs";
@@ -26,11 +26,12 @@ export function mergeContributions(...products: Contributes[]): Contributes {
 }
 
 function mergeEntry(key: string, current: unknown, next: unknown): unknown {
-  if (current === undefined) {
-    return key === "configuration" ? [next] : next;
-  }
   if (key === "configuration") {
-    return [...(current as unknown[]), next];
+    // A product lists one settings section or several.
+    return [...((current ?? []) as unknown[]), ...[next].flat()];
+  }
+  if (current === undefined) {
+    return next;
   }
   if (Array.isArray(current)) {
     return [...current, ...(next as unknown[])];

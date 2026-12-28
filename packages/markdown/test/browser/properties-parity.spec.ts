@@ -98,10 +98,7 @@ test("Properties inline widgets, pending rows, pill keys and shared presentation
   await expect(pending.locator("input")).toBeFocused();
   expect(await page.evaluate(() => window.harness.text)).toBe(beforePending);
   await pending.locator("input").fill("st");
-  await expect(pending.locator('[role="option"]')).toHaveText([
-    "status",
-    "list",
-  ]);
+  await expect(pending.locator('[role="option"]')).toHaveText(["status"]);
   await page.keyboard.press("Enter");
   await expect(row("status").locator("[data-property-input]")).toBeFocused();
   await expect
@@ -174,7 +171,7 @@ test("cssclasses frontmatter applies classes onto editor DOM and custom callouts
   );
 });
 
-test("sources is a property like any other: its wikilinks are links, a list of maps is Unknown", async ({
+test("sources is a property like any other: its wikilinks are links, a list of maps is JSON", async ({
   page,
 }) => {
   const doc = [
@@ -205,8 +202,111 @@ test("sources is a property like any other: its wikilinks are links, a list of m
     "data-href",
     "notes/Attention Is All You Need",
   );
-  // A list of maps is Obsidian's Unknown, under sources as under any key.
+  // A list of maps is JSON, under sources as under any key.
   await expect(
     page.locator('[data-property-row="generated"] .mod-unknown'),
-  ).toContainText('"resource":"https://example.com/a"');
+  ).toContainText('"resource": "https://example.com/a"');
+});
+
+test("nested Properties JSON is readable through the final source", async ({
+  page,
+}) => {
+  await open(
+    page,
+    `---
+sources:
+  - id: rfc9293
+    title: "RFC 9293: Transmission Control Protocol (TCP)"
+    resource: https://www.rfc-editor.org/rfc/rfc9293
+    author: IETF
+  - id: kernel-docs
+    title: Linux kernel networking documentation
+    resource: https://docs.kernel.org/networking/index.html
+    author: Linux kernel contributors
+---
+Body`,
+  );
+  const json = page.locator('[data-property-row="sources"] .mod-unknown');
+  expect(await json.textContent()).toContain(`  {
+    "id": "kernel-docs",
+    "title": "Linux kernel networking documentation",
+    "resource": "https://docs.kernel.org/networking/index.html",
+    "author": "Linux kernel contributors"
+  }`);
+  // Long lines wrap; lines past the height limit scroll into view.
+  expect(
+    await json.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const box = element.getBoundingClientRect();
+      return {
+        wraps: element.scrollWidth <= element.clientWidth,
+        height: box.height,
+        showsEnd: text.getBoundingClientRect().bottom <= box.bottom,
+      };
+    }),
+  ).toEqual({ wraps: true, height: 140, showsEnd: true });
+});
+
+test("tag and list pill labels have room for descenders", async ({ page }) => {
+  await open(page, "---\ntags: [gypqj]\nlist: [gypqj]\n---\nBody");
+  const labels = page.locator("[data-property-row] .multi-select-pill-content");
+  await expect(labels).toHaveCount(2);
+  for (const label of await labels.all()) {
+    const fits = await label.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const text = range.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      return text.top >= box.top && text.bottom <= box.bottom;
+    });
+    expect(fits).toBe(true);
+  }
+});
+
+const jsonNote =
+  "---\nsources:\n  - id: first\n  - id: second\nkeep: yes # comment\n---\nBody";
+
+test("editing sources as JSON commits block YAML", async ({ page }) => {
+  await open(page, jsonNote);
+  const row = page.locator('[data-property-row="sources"]');
+  const display = row.locator(".mod-unknown");
+  const text = JSON.stringify([{ id: "first" }, { id: "second" }], null, 2);
+  await expect(display).toHaveText(text);
+  await expect(row.locator("textarea")).toHaveCount(0);
+  await display.click();
+  const field = row.locator('textarea[data-property-kind="json"]');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(text);
+  await expect(field).toHaveAttribute("rows", "8");
+  await field.fill(text.replace("second", "changed"));
+  await field.press("Control+Enter");
+  await expect
+    .poll(() => page.evaluate(() => window.harness.text))
+    .toBe(jsonNote.replace("second", "changed"));
+  await expect(display).toContainText("changed");
+});
+
+test("invalid JSON stays visible with a reason until Escape", async ({
+  page,
+}) => {
+  await open(page, jsonNote);
+  const row = page.locator('[data-property-row="sources"]');
+  const display = row.locator(".mod-unknown");
+  await display.focus();
+  const field = row.locator("textarea");
+  await expect(field).toBeFocused();
+  await field.fill("[{id: bad}]");
+  await field.press("Control+Enter");
+  await expect(field).toHaveJSProperty(
+    "validationMessage",
+    "Enter valid JSON for this property.",
+  );
+  await expect(field).toHaveValue("[{id: bad}]");
+  await expect(field).toBeVisible();
+  expect(await page.evaluate(() => window.harness.text)).toBe(jsonNote);
+  await field.press("Escape");
+  await expect(display).toBeVisible();
+  expect(await page.evaluate(() => window.harness.text)).toBe(jsonNote);
 });

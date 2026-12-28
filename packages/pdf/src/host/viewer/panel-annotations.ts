@@ -14,7 +14,7 @@ import type { ViewerPanelHost } from "./panel-types";
 import type { PdfSource } from "./source";
 
 /**
- * One editor's annotations on the host: Lumiere's own kept in a file outside
+ * One editor's annotations on the host: VSCodian's own kept in a file outside
  * the PDF (`AnnotationStore`), and the PDF overwritten with them only when
  * the reader asks (`AnnotationSave`), with the events the extension shows.
  */
@@ -27,8 +27,6 @@ export class PanelAnnotations implements Subscription {
   readonly exported = new Emitter<ArrayBuffer>();
   /** An annotation that is part of the PDF changed; only saving into the PDF keeps that. */
   readonly embeddedEdit = new Emitter<void>();
-  /** The PDF was rewritten by a save into it: the bytes it had are replaced by these. */
-  readonly rewritten = new Emitter<{ from: string; to: string }>();
   private readonly save: AnnotationSave;
   private readonly store: AnnotationStore;
   /** Retry may re-export only the load whose in-place save failed. */
@@ -69,11 +67,14 @@ export class PanelAnnotations implements Subscription {
         source.deferChanges();
         this.conflict.fire(payload);
       },
-      rewrote: (change) => this.rewritten.fire(change),
       failed: (message, load) => this.fail(load, message),
-      saved: () => {
+      saved: (load, sha256) => {
         this.retryTarget = "file";
         this.unwrittenKeep = undefined;
+        // No load follows this editor's own write: follow the new bytes here.
+        if (deps.loads.isCurrent(load)) {
+          this.store.watchFileOf(sha256);
+        }
       },
     });
     this.store = new AnnotationStore(fileUri, host.files, {
@@ -112,12 +113,15 @@ export class PanelAnnotations implements Subscription {
 
   /** The viewer is sent the bytes hashing to `sha256` as load `load`. */
   loaded(load: number, sha256: string): void {
+    this.store.keepDrafts();
     this.save.loaded(load, sha256);
     this.store.watchFileOf(sha256);
     this.source.sent(sha256);
   }
 
   newViewer(): void {
+    // Before the new page's load reads the file.
+    this.store.keepDrafts();
     this.save.newViewer();
     this.source.newViewer();
   }
@@ -258,6 +262,9 @@ export class PanelAnnotations implements Subscription {
       case "annotationStoreSave":
         await this.store.save(message);
         return;
+      case "annotationNoteDraft":
+        this.store.holdDraft(message);
+        return;
       case "annotationWriteFailed":
         // Only a request the reader made can fail: Retry writes the PDF again
         // without asking, so a failure the viewer made up must not select it.
@@ -304,7 +311,6 @@ export class PanelAnnotations implements Subscription {
   dispose(): void {
     this.store.dispose();
     this.conflict.dispose();
-    this.rewritten.dispose();
     this.failed.dispose();
     this.exported.dispose();
     this.embeddedEdit.dispose();

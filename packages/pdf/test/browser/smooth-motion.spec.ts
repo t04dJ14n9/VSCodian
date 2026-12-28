@@ -90,6 +90,9 @@ test("smooth page/outline jumps animate (a zoom step lands at once); explicit fa
       regionsEnabled: false,
       arrowsKeepPlace: false,
       keyboardShortcuts: true,
+      predominantAxis: true,
+      outlineFollowCursor: true,
+      linkColors: {},
     },
   });
   await expect(page.locator(".viewer")).toHaveAttribute(
@@ -131,6 +134,9 @@ for (const [name, setup] of [
           regionsEnabled: false,
           arrowsKeepPlace: false,
           keyboardShortcuts: true,
+          predominantAxis: true,
+          outlineFollowCursor: true,
+          linkColors: {},
         },
       }),
   ],

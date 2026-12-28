@@ -1,3 +1,4 @@
+import { parseLinkColors, type LinkColors } from "./link-colors";
 import { MAX_ZOOM, MIN_ZOOM } from "./zoom-steps";
 
 export type ZoomChoice = "fitWidth" | "fitPage" | "actual" | number;
@@ -16,28 +17,28 @@ export interface ViewSettings extends ViewChoices {
   defaultZoom: ZoomChoice;
   /** null follows editor.smoothScrolling; the host resolves it before sending. */
   smoothScrolling: boolean | null;
-  /** Empty-page / Select Region; owned by pdfRegions (`lumiere.pdf.regions.enabled`). */
+  /** Empty-page / Select Region; owned by pdfRegions (`vscodian.pdf.regions.enabled`). */
   regionsEnabled: boolean;
   /** Plain Left/Right turn the page keeping the place; ⌥ gives them their usual meaning. */
   arrowsKeepPlace: boolean;
   /**
-   * The viewer's default shortcuts (`lumiere.pdf.keyboardShortcuts`); off
-   * leaves every key to VS Code. Optional so hosts without the setting
-   * need not name it: missing is on.
+   * The viewer's default shortcuts (`vscodian.pdf.keyboardShortcuts`); off
+   * leaves every key to VS Code.
    */
-  keyboardShortcuts?: boolean;
+  keyboardShortcuts: boolean;
   /**
    * A wheel or trackpad gesture that is nearly straight scrolls along that
    * one axis (`editor.scrollPredominantAxis`, which the host reads for the
-   * PDF). Optional so hosts without the setting need not name it: missing is on.
+   * PDF).
    */
-  predominantAxis?: boolean;
+  predominantAxis: boolean;
   /**
    * The side panel's outline keeps the reading position's bookmark selected,
-   * as the Explorer's does (`lumiere.pdf.outline.followCursor`). Optional so
-   * hosts without the setting need not name it: missing is on.
+   * as the Explorer's does (`vscodian.pdf.outline.followCursor`).
    */
-  outlineFollowCursor?: boolean;
+  outlineFollowCursor: boolean;
+  /** The colours links can name for their highlight (`vscodian.pdf.linkColors`). */
+  linkColors: LinkColors;
 }
 
 /**
@@ -128,6 +129,7 @@ export function parseViewSettings(value: unknown): ViewSettings {
     keyboardShortcuts: settings.keyboardShortcuts !== false,
     predominantAxis: settings.predominantAxis !== false,
     outlineFollowCursor: settings.outlineFollowCursor !== false,
+    linkColors: parseLinkColors(settings.linkColors),
   };
 }
 

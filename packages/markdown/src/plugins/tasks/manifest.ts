@@ -2,7 +2,8 @@ import { defineManifest } from "../../shared/manifest";
 export default defineManifest({
   id: "tasks",
   title: "Tasks",
-  description: "Interactive checkboxes and checklist commands.",
+  description:
+    "Click a task's checkbox to tick it, and toggle checklists with commands.",
   kind: "feature",
   defaultEnabled: true,
   surfaces: ["host", "webview"],
@@ -15,7 +16,7 @@ export default defineManifest({
         id: "toggleChecklist",
         key: "ctrl+l",
         mac: "cmd+l",
-        when: "!lumiere.markdown.isCursorHost",
+        when: "!vscodian.markdown.isCursorHost",
       },
     ],
     commands: [

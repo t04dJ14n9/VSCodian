@@ -14,7 +14,7 @@ import { paths } from "./state";
 // The settings commands read and write the keys the Settings editor shows:
 // no state of their own, so the two always agree.
 
-const EXTENSION_QUERY = "@ext:t04dj14n9.lumiere";
+const EXTENSION_QUERY = "@ext:t04dj14n9.vscodian-editor";
 const userFile = path.join(paths.userData, "User", "settings.json");
 const workspaceFile = path.join(paths.workspace, ".vscode", "settings.json");
 
@@ -83,13 +83,13 @@ test.afterEach(async ({ workbench: page }) => {
   mkdirSync(path.dirname(workspaceFile), { recursive: true });
   writeFileSync(workspaceFile, "{}");
   resetUser(
-    "lumiere.pdf.keyboardShortcuts",
-    "lumiere.pdf.view.smoothScrolling",
-    "lumiere.pdf.view.pageLayout",
-    "lumiere.pdf.view.scrollMode",
-    "lumiere.pdf.view.defaultZoom",
-    "lumiere.pdf.regionImageCache.maxSizeMB",
-    "lumiere.pdf.toolbar.mode",
+    "vscodian.pdf.keyboardShortcuts",
+    "vscodian.pdf.view.smoothScrolling",
+    "vscodian.pdf.view.pageLayout",
+    "vscodian.pdf.view.scrollMode",
+    "vscodian.pdf.view.defaultZoom",
+    "vscodian.pdf.regionImageCache.maxSizeMB",
+    "vscodian.pdf.toolbar.mode",
   );
   // The next spec file must start from the defaults: wait until VS Code has
   // read the files again (its file watcher can take a while on a loaded runner).
@@ -105,7 +105,7 @@ test.afterEach(async ({ workbench: page }) => {
     await expect
       .poll(
         async () => {
-          await command(page, "PDF: Change Setting…");
+          await command(page, "VSCodian PDF: Change Setting…");
           await input.fill(filter);
           return rows(page)
             .filter({ has: page.getByText(row, { exact: true }) })
@@ -119,10 +119,10 @@ test.afterEach(async ({ workbench: page }) => {
   await page.keyboard.press("Escape");
 });
 
-test("PDF: Open Settings opens the Settings editor on this extension's settings", async ({
+test("VSCodian PDF: Open Settings opens the Settings editor on this extension's settings", async ({
   workbench: page,
 }) => {
-  await command(page, "PDF: Open Settings");
+  await command(page, "VSCodian PDF: Open Settings");
   await expect(settingsEditor(page)).toBeVisible();
   await expect(
     settingsEditor(page)
@@ -138,26 +138,26 @@ test("PDF: Open Settings opens the Settings editor on this extension's settings"
 test("a command saves to the workspace when the workspace sets the setting, else to the user settings", async ({
   workbench: page,
 }) => {
-  await command(page, "PDF: Toggle Smooth Scrolling");
+  await command(page, "VSCodian PDF: Toggle Smooth Scrolling");
   // Smooth scrolling follows the editor's setting (off here): the first toggle turns it on.
   await expect
-    .poll(() => userSetting("lumiere.pdf.view.smoothScrolling"))
+    .poll(() => userSetting("vscodian.pdf.view.smoothScrolling"))
     .toBe(true);
-  expect(workspaceSetting("lumiere.pdf.view.smoothScrolling")).toBeUndefined();
+  expect(workspaceSetting("vscodian.pdf.view.smoothScrolling")).toBeUndefined();
 
   mkdirSync(path.dirname(workspaceFile), { recursive: true });
   writeFileSync(
     workspaceFile,
-    JSON.stringify({ "lumiere.pdf.view.smoothScrolling": false }),
+    JSON.stringify({ "vscodian.pdf.view.smoothScrolling": false }),
   );
   // VS Code picks the new workspace file up through its file watcher.
   await page.waitForTimeout(3_000);
-  await command(page, "PDF: Toggle Smooth Scrolling");
+  await command(page, "VSCodian PDF: Toggle Smooth Scrolling");
   await expect
-    .poll(() => workspaceSetting("lumiere.pdf.view.smoothScrolling"))
+    .poll(() => workspaceSetting("vscodian.pdf.view.smoothScrolling"))
     .toBe(true);
   // The user value is left alone.
-  expect(userSetting("lumiere.pdf.view.smoothScrolling")).toBe(true);
+  expect(userSetting("vscodian.pdf.view.smoothScrolling")).toBe(true);
 });
 
 test("the default layout and scrolling pickers write the setting, and open viewers follow", async ({
@@ -173,21 +173,24 @@ test("the default layout and scrolling pickers write the setting, and open viewe
       .first()
       .click();
   };
-  await pick("PDF: Set Default Page Layout…", /Two pages \(1–2, 3–4\)/u);
+  await pick(
+    "VSCodian PDF: Set Default Page Layout…",
+    /Two pages \(1–2, 3–4\)/u,
+  );
   await expect
-    .poll(() => userSetting("lumiere.pdf.view.pageLayout"))
+    .poll(() => userSetting("vscodian.pdf.view.pageLayout"))
     .toBe("spread");
   await expect(viewer.locator(".viewer")).toHaveAttribute(
     "data-page-layout",
     "spread",
   );
-  await pick("PDF: Set Default Scrolling…", /Page-by-page/u);
+  await pick("VSCodian PDF: Set Default Scrolling…", /Page-by-page/u);
   await expect
-    .poll(() => userSetting("lumiere.pdf.view.scrollMode"))
+    .poll(() => userSetting("vscodian.pdf.view.scrollMode"))
     .toBe("paged");
-  await pick("PDF: Set Default Zoom…", /Fit page/u);
+  await pick("VSCodian PDF: Set Default Zoom…", /Fit page/u);
   await expect
-    .poll(() => userSetting("lumiere.pdf.view.defaultZoom"))
+    .poll(() => userSetting("vscodian.pdf.view.defaultZoom"))
     .toBe("fitPage");
 });
 
@@ -196,7 +199,7 @@ test("the View picker has a Settings… entry that opens the Settings editor", a
 }) => {
   await openFile(page, "docs/outline.pdf");
   await pdfViewer(page);
-  // PDF: View... does nothing until the viewer has reported its view (a
+  // VSCodian PDF: View... does nothing until the viewer has reported its view (a
   // moment after it loads); the palette can also close before the picker
   // replaces it. Ask again until the picker's first entry shows. The entry
   // checked is the picker's last, and its list draws only the rows on
@@ -204,7 +207,7 @@ test("the View picker has a Settings… entry that opens the Settings editor", a
   const fitWidth = rows(page).filter({ hasText: "Fit width" }).first();
   await expect(async () => {
     if (!(await fitWidth.isVisible())) {
-      await command(page, "PDF: View…");
+      await command(page, "VSCodian PDF: View…");
     }
     await expect(fitWidth).toBeVisible({ timeout: 3_000 });
   }).toPass({ timeout: 30_000 });
@@ -218,10 +221,10 @@ test("the View picker has a Settings… entry that opens the Settings editor", a
   await expect(await settingRow(page, "Keyboard Shortcuts")).toBeVisible();
 });
 
-test("PDF: Change Setting… lists every setting, grouped with its value, and edits each by its type", async ({
+test("VSCodian PDF: Change Setting… lists every setting, grouped with its value, and edits each by its type", async ({
   workbench: page,
 }) => {
-  await command(page, "PDF: Change Setting…");
+  await command(page, "VSCodian PDF: Change Setting…");
   const widget = page.locator(".quick-input-widget");
   await expect(widget).toBeVisible();
   await widget.locator("input:visible").fill("Smooth");
@@ -242,11 +245,11 @@ test("PDF: Change Setting… lists every setting, grouped with its value, and ed
   await widget.locator("input:visible").fill("Keyboard Shortcuts");
   await rows(page).filter({ hasText: "Keyboard Shortcuts" }).first().click();
   await expect
-    .poll(() => userSetting("lumiere.pdf.keyboardShortcuts"))
+    .poll(() => userSetting("vscodian.pdf.keyboardShortcuts"))
     .toBe(false);
 
   // An enum: a pick list with the descriptions.
-  await command(page, "PDF: Change Setting…");
+  await command(page, "VSCodian PDF: Change Setting…");
   await widget.locator("input:visible").fill("Mode");
   await rows(page)
     .filter({ has: page.getByText("Mode", { exact: true }) })
@@ -257,26 +260,28 @@ test("PDF: Change Setting… lists every setting, grouped with its value, and ed
     .first();
   await expect(none).toContainText("No status-bar PDF entries");
   await none.click();
-  await expect.poll(() => userSetting("lumiere.pdf.toolbar.mode")).toBe("none");
+  await expect
+    .poll(() => userSetting("vscodian.pdf.toolbar.mode"))
+    .toBe("none");
 
   // A true/false/null setting: the third choice follows the editor.
-  await command(page, "PDF: Change Setting…");
+  await command(page, "VSCodian PDF: Change Setting…");
   await widget.locator("input:visible").fill("Smooth Scrolling");
   await rows(page).filter({ hasText: "Smooth Scrolling" }).first().click();
   await pickByLabel(page, "Off");
   await expect
-    .poll(() => userSetting("lumiere.pdf.view.smoothScrolling"))
+    .poll(() => userSetting("vscodian.pdf.view.smoothScrolling"))
     .toBe(false);
-  await command(page, "PDF: Change Setting…");
+  await command(page, "VSCodian PDF: Change Setting…");
   await widget.locator("input:visible").fill("Smooth Scrolling");
   await rows(page).filter({ hasText: "Smooth Scrolling" }).first().click();
   await pickByLabel(page, "Follow the editor");
   await expect
-    .poll(() => userSetting("lumiere.pdf.view.smoothScrolling"))
+    .poll(() => userSetting("vscodian.pdf.view.smoothScrolling"))
     .toBeNull();
 
   // A number is checked against the manifest's minimum.
-  await command(page, "PDF: Change Setting…");
+  await command(page, "VSCodian PDF: Change Setting…");
   await widget.locator("input:visible").fill("Max Size");
   await rows(page).filter({ hasText: "Max Size" }).first().click();
   const input = widget.locator("input:visible");
@@ -285,11 +290,11 @@ test("PDF: Change Setting… lists every setting, grouped with its value, and ed
   await input.fill("64");
   await page.keyboard.press("Enter");
   await expect
-    .poll(() => userSetting("lumiere.pdf.regionImageCache.maxSizeMB"))
+    .poll(() => userSetting("vscodian.pdf.regionImageCache.maxSizeMB"))
     .toBe(64);
 
   // A setting with no simple editor opens in the Settings editor.
-  await command(page, "PDF: Change Setting…");
+  await command(page, "VSCodian PDF: Change Setting…");
   await widget.locator("input:visible").fill("Default Zoom");
   await rows(page).filter({ hasText: "Default Zoom" }).first().click();
   await expect(settingsEditor(page)).toBeVisible();
@@ -298,16 +303,16 @@ test("PDF: Change Setting… lists every setting, grouped with its value, and ed
 test("a setting changed in the Settings editor shows in Change Setting… and the other way round", async ({
   workbench: page,
 }) => {
-  await command(page, "PDF: Toggle Keyboard Shortcuts");
+  await command(page, "VSCodian PDF: Toggle Keyboard Shortcuts");
   await expect
-    .poll(() => userSetting("lumiere.pdf.keyboardShortcuts"))
+    .poll(() => userSetting("vscodian.pdf.keyboardShortcuts"))
     .toBe(false);
-  await command(page, "PDF: Change Setting…");
+  await command(page, "VSCodian PDF: Change Setting…");
   await expect(
     rows(page).filter({ hasText: "Keyboard Shortcuts" }),
   ).toContainText("off");
   await page.keyboard.press("Escape");
-  await command(page, "PDF: Open Settings");
+  await command(page, "VSCodian PDF: Open Settings");
   await expect(
     (await settingRow(page, "Keyboard Shortcuts")).getByRole("checkbox"),
   ).not.toBeChecked();
