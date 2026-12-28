@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.4 (2026-12-28)
+
+- PDF: PDF.js is back at 5.3.31, the version whose text numbering Obsidian
+  uses. With 6.5, links to a passage (`selection=`) could point elsewhere.
+- Markdown: a property shown as code (`sources`, `generated` and other nested
+  values) shows the text cursor again while you edit it.
+
 ## 0.4.3 (2026-12-27)
 
 - Dependencies: upgraded Mermaid to 13.0.0, PDF.js (`pdfjs-dist`) to 6.5.438,
