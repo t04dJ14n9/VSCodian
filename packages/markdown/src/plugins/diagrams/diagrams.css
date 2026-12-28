@@ -21,6 +21,15 @@ pre[data-fence="mermaid"]:has(> svg) {
 }
 pre[data-fence="mermaid"] svg {
   /* Obsidian: native SVG size (useMaxWidth false types); host scrolls. */
+  /*
+   * Mermaid 13 reads the label font from `--mermaid-fontFamily` and falls
+   * back to Arimo, not from the `fontFamily` theme variable it measures
+   * with. Point it at the note font, as Mermaid 12 drew it.
+   */
+  --mermaid-fontFamily: var(
+    --font-mermaid,
+    var(--vscode-editor-font-family, inherit)
+  );
   max-width: none;
   height: auto;
   /*
@@ -76,6 +85,14 @@ pre[data-fence="mermaid"] .edgeLabel {
  * a moment and nobody reads it. The panel fills the height its block holds
  * for the diagram, so it is about the size the drawing will be.
  */
+/* The staging element Mermaid measures labels in while drawing. */
+div.mermaid {
+  --mermaid-fontFamily: var(
+    --font-mermaid,
+    var(--vscode-editor-font-family, inherit)
+  );
+}
+
 .hybrid-block:has(pre[data-fence="mermaid"][data-render-pending]),
 .hybrid-block > div:has(> pre[data-fence="mermaid"][data-render-pending]) {
   display: flex;

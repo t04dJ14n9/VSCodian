@@ -80,9 +80,15 @@ async function nodeLayouts(page: Page): Promise<NodeLayout[]> {
         .trim();
       const lines = fo
         ? []
-        : [...node.querySelectorAll("tspan.text-outer-tspan")].map(
-            (tspan) => tspan.textContent || "",
-          );
+        : // Mermaid 13 writes a one-line label as a bare <text>, and its
+          // line tspans carry no `text-outer-tspan` class.
+          node.querySelectorAll("text tspan").length > 0
+          ? [...node.querySelectorAll("text tspan")].map(
+              (tspan) => tspan.textContent || "",
+            )
+          : [...node.querySelectorAll("text")].map(
+              (text) => text.textContent || "",
+            );
       const shape = node.querySelector("rect, polygon, circle");
       const shapeWidth = shape?.getBoundingClientRect().width ?? 0;
       if (fo) {

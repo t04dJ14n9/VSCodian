@@ -1,17 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
-import type { MermaidConfig } from "mermaid";
+import type { Mermaid } from "mermaid";
+import {
+  effectiveMermaidConfig,
+  type EffectiveMermaidConfig,
+} from "./mermaid-effective-config.test";
 import { DiagramRenderer } from "./renderer";
 import { categoryColors, readMermaidPalette } from "./theme";
 
 interface SankeyFixture {
   draw: (source: string) => Promise<string>;
   prepare: (source: string) => { key: string; render: () => Promise<string> };
-  configurations: MermaidConfig[];
+  configurations: EffectiveMermaidConfig[];
   document: Document;
   setTrusted: (value: boolean) => void;
   failRender: () => void;
+}
+
+/** The Sankey node colors of the initialized config, with no diagram text. */
+async function siteSankeyNodeColors(
+  mermaid: Mermaid,
+): Promise<Record<string, string> | undefined> {
+  const config = await effectiveMermaidConfig(
+    mermaid,
+    "sankey-beta\nSite,Check,1\n",
+  );
+  return config.sankey?.nodeColors;
 }
 
 async function withSankeyFixture(
@@ -37,12 +52,15 @@ async function withSankeyFixture(
   });
   const { default: mermaid } = await import("mermaid");
   const originalRender = mermaid.render;
-  const configurations: MermaidConfig[] = [];
+  const configurations: EffectiveMermaidConfig[] = [];
   let failing = false;
   // Keep the actual Mermaid parser/directive/config machinery; no options-only fake.
-  mermaid.render = (async (_id: string, source: string) => {
-    await mermaid.parse(source);
-    configurations.push(mermaid.mermaidAPI.getConfig());
+  mermaid.render = (async (
+    _id: string,
+    source: string,
+    options?: Parameters<typeof mermaid.prepare>[1],
+  ) => {
+    configurations.push(await effectiveMermaidConfig(mermaid, source, options));
     if (failing) {
       throw new Error("render failed");
     }
@@ -111,10 +129,7 @@ test("Sankey normalized CSV node IDs receive editor defaults through real Mermai
     assert.equal(configurations[0]?.sankey?.nodeColors?.Target, colors[1]);
     assert.notEqual(colors[0], colors[1]);
     const { default: mermaid } = await import("mermaid");
-    assert.deepEqual(
-      mermaid.mermaidAPI.getSiteConfig().sankey?.nodeColors ?? {},
-      {},
-    );
+    assert.deepEqual((await siteSankeyNodeColors(mermaid)) ?? {}, {});
   });
 });
 
@@ -146,7 +161,7 @@ test("Sankey frontmatter and init colors win across host theme and trust changes
         assert.equal(config.securityLevel, "strict");
       }
       assert.deepEqual(
-        configurations.map((config) => config.htmlLabels),
+        configurations.map((config) => config.html?.labels),
         [false, true],
       );
       await draw(
@@ -179,11 +194,12 @@ test("Sankey default configuration is restored after a failed render", async () 
         categoryColors(readMermaidPalette(document))[0],
       );
       const { default: mermaid } = await import("mermaid");
-      assert.deepEqual(
-        mermaid.mermaidAPI.getSiteConfig().sankey?.nodeColors ?? {},
-        {},
+      assert.deepEqual((await siteSankeyNodeColors(mermaid)) ?? {}, {});
+      assert.equal(
+        (await effectiveMermaidConfig(mermaid, "sankey-beta\nA,B,1\n"))
+          .securityLevel,
+        "strict",
       );
-      assert.equal(mermaid.mermaidAPI.getConfig().securityLevel, "strict");
     },
   );
 });
@@ -210,11 +226,12 @@ test("a Sankey parse failure restores strict baseline configuration", async () =
       draw("sankey-beta\nSource,Target,not-a-number,extra\n"),
     );
     const { default: mermaid } = await import("mermaid");
-    assert.deepEqual(
-      mermaid.mermaidAPI.getSiteConfig().sankey?.nodeColors ?? {},
-      {},
+    assert.deepEqual((await siteSankeyNodeColors(mermaid)) ?? {}, {});
+    assert.equal(
+      (await effectiveMermaidConfig(mermaid, "sankey-beta\nA,B,1\n"))
+        .securityLevel,
+      "strict",
     );
-    assert.equal(mermaid.mermaidAPI.getConfig().securityLevel, "strict");
   });
 });
 
@@ -242,7 +259,7 @@ test("prepared Sankey cache identities keep captured theme and trust across defe
         categoryColors(dark)[0],
       );
       assert.deepEqual(
-        configurations.map((config) => config.htmlLabels),
+        configurations.map((config) => config.html?.labels),
         [false, true],
       );
     },

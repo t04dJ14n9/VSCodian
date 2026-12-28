@@ -405,7 +405,8 @@ export function mermaidConfiguration(
   palette: MermaidPalette,
   trusted: boolean,
 ): MermaidConfig {
-  return {
+  // `html` is the HTML labels extension's key, which core's type omits.
+  const configuration: MermaidConfig & { html: { labels: boolean } } = {
     startOnLoad: false,
     // Mermaid 12's default "neo" look adds offset shadows and gradients of its
     // own (a filter on each node, besides the `dropShadow` variable); the
@@ -413,9 +414,12 @@ export function mermaidConfiguration(
     look: "classic",
     theme: "base",
     securityLevel: "strict",
-    htmlLabels: trusted,
+    // Mermaid 13 removed `htmlLabels`; the HTML labels extension reads v12's
+    // key as `html.labels`. `secure` keeps a diagram's own front matter or
+    // directive from turning HTML labels on for a vault that is not allowed.
+    html: { labels: trusted },
+    secure: ["html"],
     flowchart: {
-      htmlLabels: trusted,
       useMaxWidth: false,
       wrappingWidth: FLOWCHART_WRAPPING_WIDTH,
     },
@@ -430,4 +434,5 @@ export function mermaidConfiguration(
     themeVariables: mermaidThemeVariables(palette),
     suppressErrorRendering: true,
   };
+  return configuration;
 }

@@ -16,7 +16,7 @@ export async function browserFactor(page: Page): Promise<number> {
 }
 
 const PAGE =
-  '<!doctype html><html><head><link rel="stylesheet" href="/dist/webview/editor.css"></head><body><main id="app"></main><script src="/artifacts/fake-host.js"></script></body></html>';
+  '<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="/dist/webview/editor.css"></head><body><main id="app"></main><script src="/artifacts/fake-host.js"></script></body></html>';
 
 /**
  * Open `source` as the harness does, and wait until every feature has
