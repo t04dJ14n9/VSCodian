@@ -9379,7 +9379,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## pdfjs-dist 6.5.438
+## pdfjs-dist 5.3.31
 
 License: Apache-2.0  
 Source: https://mozilla.github.io/pdf.js/
