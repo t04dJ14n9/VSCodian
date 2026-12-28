@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3 (2026-12-27)
+
+- Dependencies: upgraded Mermaid to 13.0.0, PDF.js (`pdfjs-dist`) to 6.5.438,
+  Cordis to 4.0.0-rc.16, and updated bundled production and development
+  dependencies (including `@embedpdf/*` 3.10.0, `markdown-it` 15.2.1,
+  `dompurify` 3.5.2, and `lucide` 1.96.0).
+
 ## 0.4.2 (2026-12-25)
 
 - Markdown: in a property shown as code (`sources`, `generated` and other
