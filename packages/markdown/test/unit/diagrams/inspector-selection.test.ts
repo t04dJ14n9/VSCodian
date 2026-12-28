@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { Decoration, EditorView, WidgetType } from "@codemirror/view";
 import { JSDOM } from "jsdom";
 import { markdownLanguageSupport } from "../../../src/markdown/dialect";
@@ -133,6 +134,8 @@ function withScene(
       inspectorMenuStamp(),
     ],
   });
+  // On a busy machine the first parse can stop at its time limit.
+  ensureSyntaxTree(view.state, note.length, 1e9);
   try {
     run({
       window: dom.window,
@@ -347,7 +350,7 @@ test("a right-click in the lightbox offers the copy links, and nothing that edit
     contextMenu(nodes(dialog)[0]!);
     const context = stamped(dialog)!;
     assert.equal(context.webviewSection, "diagramInspector");
-    assert.equal(context["lumiere.markdown.hasSelection"], true);
+    assert.equal(context["vscodian.markdown.hasSelection"], true);
   });
 });
 

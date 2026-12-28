@@ -3,14 +3,15 @@
 **Copy Link for Agents** copies the selected saved Markdown for an agent: an
 LLM Wiki-compatible `@path#start-end` link, a blank line and the passage
 quoted with `> `, so the agent both reads the exact words and can open the
-note at that range. It opens a chat only when the editor's own chat is the
-only agent installed, or when `lumiere.markdown.copyLinkForAgent.target`
-forces one. Obsidian has no built-in equivalent.
+note at that range. A passage over 1,000 characters is not quoted: the link
+alone, which the agent opens to read it
+([format](../../../../agents/docs/agent-handoff-format.md)). It opens a chat
+only when the editor's own chat is the only agent installed, or when
+`vscodian.markdown.copyLinkForAgent.target` forces one. Obsidian has no
+built-in equivalent.
 
-The separate Copy for Agent command (Mod+Alt+C, a title button and menu
-items) was removed by owner decision: plain Ctrl/Cmd+C copies text. Nothing
-was published, so the plugin was renamed from `copyForAgent` (and the
-command from Ask Agent about Selection) with no migration, and the public API offers no agent methods or service.
+No separate command copies the text alone: plain Ctrl/Cmd+C does that (owner
+decision). The public API offers no agent methods or service.
 
 ## How it works
 
@@ -21,10 +22,11 @@ Cancel; saving recaptures the selection. References use a workspace-relative
 path for one local workspace and a full URI otherwise. `chat.ts` opens Cursor's
 agent chat with the payload on the clipboard (Cursor offers no prefill), else
 VS Code's chat with the payload prefilled and the question left to type (on
-the clipboard instead if the open chat refuses it), else only copies; each case
-ends in a notice saying where the passage went. Codex gets the passage as an
-attached file, repeated a few times while its view loads; the repeats stop when
-the plugin stops.
+the clipboard instead if the open chat refuses it), else only copies; a case
+that does not show the text ends in a notice saying what was copied (the link
+and passage, or the link alone) and where it goes. Codex gets the same text as
+an attached file, repeated a few times while its view loads; the repeats stop
+when the plugin stops.
 
 ## Files
 
@@ -45,7 +47,7 @@ to editor open/close and configuration changes; saving awaits
 `document/willSave`. Webview contributes to `editor/selectionMenu`.
 `plugins.agentBridge.enabled` defaults to true. Command: Copy Link for Agents
 (no shortcut; selection menu, editor context menu and the diagram inspector's menu).
-`lumiere.markdown.copyLinkForAgent.target` forces the agent.
+`vscodian.markdown.copyLinkForAgent.target` forces the agent.
 
 Copy Link for Notes (a quote and a link that reopens the lines, for pasting
 into a note) is not an agent feature, so it lives in the `editor` plugin and
@@ -54,7 +56,7 @@ shows with this plugin off; its menu item follows this one (`0_agent@2`).
 ## Limits and differences from Obsidian
 
 An untitled document cannot supply a disk reference until saved and reopened as
-a file; Copy Text Only works without a disk path. Only Lumiere panel
+a file; Copy Text Only works without a disk path. Only VSCodian panel
 selections are supported. Saved line references do not export attachments,
 snapshots or chat messages.
 

@@ -85,7 +85,7 @@ export interface HandoffSurface {
   ): { dispose(): void };
   /**
    * Close the native mirror this handoff opened (`claim`) so focus can return
-   * to the Lumiere custom editor when Edit fails or its session ends. A mirror
+   * to the VSCodian custom editor when Edit fails or its session ends. A mirror
    * the reader already closed or moved, or no mirror at all (Cursor reused a
    * text tab the reader had), leaves nothing to close: no other text tab of
    * the note is ever closed in its place.
@@ -218,7 +218,9 @@ function validateDocument(
   if (from < 0 || to < from || to > document.getText().length) {
     return { ok: false, reason: "mismatch" };
   }
-  if (document.getText().slice(from, to) !== text) {
+  // Offsets are the source's; the text is the editor's, which has no CRs.
+  const source = document.getText().slice(from, to).replace(/\r\n?/g, "\n");
+  if (source !== text) {
     return { ok: false, reason: "changed" };
   }
   try {

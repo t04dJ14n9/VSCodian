@@ -36,9 +36,6 @@ export class PdfPanel extends PdfViewerPanel implements vscode.Disposable {
     );
   }
 
-  /** A save into the PDF rewrote it: what its bookmarks were keyed by is replaced by the new bytes. */
-  readonly onAnnotationRewritten = this.annotations.rewritten.event;
-
   /** Hold reloads and bind the affirmative answer to the PDF on screen. */
   openSaveConfirmation(): () => void {
     return this.annotations.openSaveConfirmation();
@@ -53,7 +50,10 @@ export class PdfPanel extends PdfViewerPanel implements vscode.Disposable {
 const VSCODE_PANEL_HOST: Omit<ViewerPanelHost, "files"> = {
   error: (message) => void vscode.window.showErrorMessage(message),
   openExternal: async (url) => {
-    await vscode.env.openExternal(vscode.Uri.parse(url));
+    // The string, not `Uri.parse(url)`: VS Code re-encodes a Uri, which
+    // changes what an encoded `%2F`, `%23` or `%26` means. Its opener takes
+    // a string and passes it on untouched, though the type says Uri.
+    await vscode.env.openExternal(url as unknown as vscode.Uri);
   },
   refocus: () =>
     Promise.resolve(
@@ -83,7 +83,5 @@ function webviewPort(
       const subscription = webview.onDidReceiveMessage(listener);
       return () => subscription.dispose();
     },
-    // A webview takes the ArrayBuffer itself.
-    deliver: (bytes) => ({ data: bytes }),
   };
 }

@@ -17,6 +17,8 @@ export interface PickItem<T> {
   detail?: string;
   /** Rows with the same group sit under one separator, in the order given. */
   group?: string;
+  /** The row selected when the pick opens, in place of the first. */
+  active?: boolean;
   value: T;
 }
 
@@ -27,11 +29,28 @@ export interface Dialogs {
   /** A status bar message, shown until the returned function is called. */
   statusMessage(message: string): () => void;
   /**
-   * Ask with buttons; resolves to the chosen button, or undefined. Every host
-   * adds its own Cancel, so callers never pass one: Cancel and dismissing both
-   * resolve to undefined.
+   * Ask with buttons; resolves to the chosen button, or undefined. VS Code
+   * adds its own Cancel, so callers never pass one: Cancel and dismissing
+   * both resolve to undefined. The first button has the focus; `detail` is
+   * the text under the message.
    */
-  ask(message: string, actions: readonly string[]): Promise<string | undefined>;
+  ask(
+    message: string,
+    actions: readonly string[],
+    detail?: string,
+  ): Promise<string | undefined>;
+  /**
+   * Run `task` behind a notification with a Cancel button. The task reports
+   * where it is and asks whether Cancel was pressed; it decides when it can
+   * still stop.
+   */
+  progress<T>(
+    title: string,
+    task: (
+      report: (message: string) => void,
+      isCancelled: () => boolean,
+    ) => Promise<T>,
+  ): Promise<T>;
   /** A quick pick whose items are recomputed as the user types. */
   pick<T>(options: {
     placeholder: string;
@@ -40,8 +59,7 @@ export interface Dialogs {
   /**
    * A checklist with every row ticked, for the reader to untick some.
    * Resolves to the ticked rows' values in the order given (an empty list when
-   * none is ticked), or undefined when dismissed. A host may show only the
-   * first 256 rows.
+   * none is ticked), or undefined when dismissed.
    */
   pickMany<T>(options: {
     placeholder: string;
@@ -78,8 +96,7 @@ export interface TreeSource {
   parent?(node: TreeNode): TreeNode | undefined;
   /**
    * Makes rows draggable within the tree: `dragged` was dropped on `target`,
-   * or below the last row when `target` is undefined. A host whose trees
-   * cannot drag rows never calls it.
+   * or below the last row when `target` is undefined.
    */
   drop?(dragged: TreeNode, target: TreeNode | undefined): Promise<void>;
 }
@@ -95,25 +112,27 @@ export interface TreeHandle {
   ): Promise<void>;
   /** Open this node in the tree UI without a full data rebuild. */
   expand(node: TreeNode): Promise<void>;
-  /** Close this node in the tree UI without a full data rebuild. */
-  collapse(node: TreeNode): Promise<void>;
-  /** Close every expandable node, when the native tree supports it. */
-  collapseAll?(): Promise<void>;
+  /** Close every expandable node. */
+  collapseAll(): Promise<void>;
   /**
-   * Unselect the selected row, when the tree can. VS Code's TreeView API can
-   * select a row (`reveal`) but has no way to clear the selection, so its
-   * adapter leaves this out.
+   * Whether a row left open stays open across the next `refresh()`: VS Code
+   * keeps a row's expansion by its TreeItem id. False once the rows have left
+   * the tree for another source's (src/outline/hub.ts).
    */
-  clearSelection?(): Promise<void>;
-  /**
-   * Whether a row left open stays open across `refresh()`: VS Code keeps a
-   * row's expansion by its TreeItem id. Otherwise a refresh lays the tree
-   * out again from the nodes' own `expanded` flags.
-   */
-  readonly keepsExpansion?: boolean;
+  readonly keepsExpansion: boolean;
   readonly visible: boolean;
   onVisibilityChanged(listener: (visible: boolean) => void): Disposer;
   dispose(): void;
+}
+
+/** A tree view of its own, not a tab of the shared Outline. */
+export interface TreeViewHandle extends TreeHandle {
+  /** Hear the reader open or close a row. */
+  onExpansionChanged(
+    listener: (node: TreeNode, isExpanded: boolean) => void,
+  ): Disposer;
+  /** The first selected row. */
+  readonly selected: TreeNode | undefined;
 }
 
 export interface StatusHandle {
@@ -123,18 +142,18 @@ export interface StatusHandle {
 }
 
 /** A webview panel that is not tied to a text document. */
-export interface LumierePanel {
+export interface VSCodianPanel {
   reveal(): void;
   setTitle(title: string): void;
   readonly visible: boolean;
   onDidChangeVisibility(listener: (visible: boolean) => void): Disposer;
   onDispose(listener: () => void): Disposer;
   dispose(): void;
-  readonly webview: LumiereWebview;
+  readonly webview: VSCodianWebview;
 }
 
 /** The page inside a webview panel or webview view. */
-export interface LumiereWebview {
+export interface VSCodianWebview {
   readonly cspSource: string;
   asset(relative: string): string;
   setHTML(html: string): void;
@@ -147,7 +166,7 @@ export interface LumiereWebview {
  * the page while the view is hidden and loads the same HTML again when it is
  * shown, so the new page starts with nothing the host sent the old one.
  */
-export interface LumiereWebviewView {
+export interface VSCodianWebviewView {
   readonly visible: boolean;
   onDidChangeVisibility(listener: (visible: boolean) => void): Disposer;
   /**
@@ -162,7 +181,7 @@ export interface LumiereWebviewView {
   onPageReady(listener: () => void): Disposer;
   /** The view was closed; a later resolve brings a new view object. */
   onDispose(listener: () => void): Disposer;
-  readonly webview: LumiereWebview;
+  readonly webview: VSCodianWebview;
 }
 
 export interface WebviewViewHandlers {
@@ -170,13 +189,11 @@ export interface WebviewViewHandlers {
    * The view is being shown and needs its HTML. Runs once per view object,
    * and again with a new object after the old one is disposed.
    */
-  resolve(view: LumiereWebviewView): void;
+  resolve(view: VSCodianWebviewView): void;
 }
 
 /** Native views: trees, status bar entries, webview panels and webview views. */
 export interface WorkbenchViews {
-  /** True where `status` entries are visible; absent where they do nothing. */
-  readonly statusBar?: boolean;
   tree(
     viewId: string,
     source: TreeSource,
@@ -185,7 +202,7 @@ export interface WorkbenchViews {
       /** Publish the ready key for a deferred view's welcome text and title actions. */
       publishReady?: boolean;
     },
-  ): TreeHandle;
+  ): TreeViewHandle;
   /**
    * A status bar entry. Priority is higher toward the outer edge of its side.
    * Defaults to the right; pass `{ alignment: "left" }` for a prominent left entry.
@@ -199,7 +216,7 @@ export interface WorkbenchViews {
    * A document-independent webview panel. One panel per view type; a second
    * call reveals the existing one.
    */
-  panel(viewType: string, title: string): LumierePanel;
+  panel(viewType: string, title: string): VSCodianPanel;
   /**
    * Provide the webview view contributed as `viewId` (manifest `type:
    * "webview"`). Registering loads nothing: `handlers.resolve` runs only once
@@ -212,8 +229,15 @@ export interface WorkbenchViews {
 export interface ActiveEditor {
   /** The note in the active tab. */
   note(): string | undefined;
-  /** The PDF in the active tab, in Lumiere PDF's viewer or any other editor. */
+  /** The PDF in the active tab, in VSCodian PDF's viewer or any other editor. */
   pdf(): string | undefined;
+  /** The active editor group. */
+  column(): number;
+  /**
+   * The editor group, other than the active one, that shows `uri`, else one
+   * with a tab of it.
+   */
+  otherColumnOf(uri: string): number | undefined;
   /** Fires when the tabs change: the note or PDF in front may differ. */
   onNoteChanged(listener: () => void): Disposer;
   /** The text and selection of a note open in a text editor. */
@@ -222,14 +246,9 @@ export interface ActiveEditor {
   /**
    * After Toggle Text Editor's `openWith`, close the leave-behind tab of the
    * other view for this URI in the active group (BH-011). Dirty tabs stay.
-   * `keep` is the view that should remain: host text or Lumiere.
+   * `keep` is the view that should remain: host text or VSCodian.
    */
-  closeSiblingTabs(uri: string, keep: "text" | "lumiere"): Promise<void>;
+  closeSiblingTabs(uri: string, keep: "text" | "vscodian"): Promise<void>;
   /** The view type of the custom editor in the active tab, if one is there. */
   customEditorViewType(): string | undefined;
-  /**
-   * Whether the host has its own text editor to open a note in (VS Code). Then
-   * Toggle Live Preview/Source Mode opens it instead of Lumiere's Source mode.
-   */
-  readonly hasTextEditor?: boolean;
 }

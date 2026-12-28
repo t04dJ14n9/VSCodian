@@ -6,21 +6,21 @@ import type { ViewerPanelOptions } from "../../src/host/viewer/panel-types";
 import type { PdfFiles, PdfWebview } from "../../src/shared/host";
 import type { HostMessage } from "../../src/shared/messages";
 import { parseViewSettings } from "../../src/shared/view-settings";
+import { fakePdfFiles } from "./support/pdf-files";
 
-/** The portable panel on a fake page and fake files: no VS Code. */
+/** The viewer panel on a fake page and fake files: no VS Code. */
 function open(
   files: Partial<PdfFiles> = {},
   extra: Partial<ViewerPanelOptions> = {},
 ) {
   const posted: HostMessage[] = [];
   const errors: string[] = [];
-  const delivered: { size: number; load: number }[] = [];
   let receive: ((message: unknown) => unknown) | undefined;
   let html = "";
   let refocused = 0;
   const webview: PdfWebview = {
     cspSource: "'self'",
-    asset: (name) => `/lumiere/pdf/viewer/${name}`,
+    asset: (name) => `/vscodian/pdf/viewer/${name}`,
     setHTML: (value) => {
       html = value;
     },
@@ -31,21 +31,12 @@ function open(
         receive = undefined;
       };
     },
-    deliver: (bytes, load) => {
-      delivered.push({ size: bytes.byteLength, load });
-      return { url: `/lumiere/pdf/bytes?panel=p&load=${load}` };
-    },
   };
   const panel = new PdfViewerPanel(
     "file:///papers/paper.pdf",
     webview,
     {
-      files: {
-        read: async () => new Uint8Array([37, 80, 68, 70]),
-        watch: () => () => undefined,
-        displayPath: () => "papers/paper.pdf",
-        ...files,
-      },
+      files: fakePdfFiles(files),
       error: (message) => errors.push(message),
       openExternal: async () => undefined,
       refocus: async () => {
@@ -53,10 +44,11 @@ function open(
       },
     },
     {
-      toolbar: { mode: "chrome", dock: "bottom" },
+      toolbar: { mode: "chrome" },
       settings: parseViewSettings({}),
       position: undefined,
       savePosition: () => undefined,
+      saveSidePanel: () => undefined,
       route: async () => undefined,
       ...extra,
     },
@@ -65,7 +57,6 @@ function open(
     panel,
     posted,
     errors,
-    delivered,
     html: () => html,
     refocused: () => refocused,
     receive: (message: unknown) => receive?.(message),
@@ -74,22 +65,21 @@ function open(
 
 test("the page's files come from the host's asset URLs", () => {
   const { html } = open();
-  assert.match(html(), /src="\/lumiere\/pdf\/viewer\/viewer\.js"/);
+  assert.match(html(), /src="\/vscodian\/pdf\/viewer\/viewer\.js"/);
   assert.match(
     html(),
-    /data-pdfium-wasm="\/lumiere\/pdf\/viewer\/embedpdf\.wasm"/,
+    /data-pdfium-wasm="\/vscodian\/pdf\/viewer\/embedpdf\.wasm"/,
   );
   assert.match(html(), /data-toolbar="chrome"/);
 });
 
-test("a load carries the bytes the way the host delivers them", async () => {
-  const { posted, delivered, receive } = open();
+test("a load carries the file's bytes", async () => {
+  const { posted, receive } = open();
   await receive({ type: "ready", mac: false });
   const load = posted.find((message) => message.type === "load");
-  assert.ok(load && "url" in load);
-  assert.equal(load.url, "/lumiere/pdf/bytes?panel=p&load=1");
-  assert.equal("data" in load, false);
-  assert.deepEqual(delivered, [{ size: 4, load: 1 }]);
+  assert.ok(load && load.type === "load");
+  assert.equal(load.load, 1);
+  assert.deepEqual(new Uint8Array(load.data), new Uint8Array([37, 80, 68, 70]));
 });
 
 test("a ready message says whether the viewer runs on macOS, before the load it is answered with", async () => {
@@ -190,7 +180,7 @@ test("a change on disk reloads once the writes settle, with the next load number
   assert.deepEqual(loads, [1, 2]);
 });
 
-test("the panel's hash is that of the bytes the viewer was given, for the bookmark file they name", async () => {
+test("the panel's hash is that of the bytes the viewer was given", async () => {
   const { panel, receive } = open();
   assert.equal(panel.sha256, undefined);
   await receive({ type: "ready", mac: false });
@@ -295,7 +285,7 @@ test("a viewer message that is not well-formed changes nothing and is logged by 
   await receive({ type: "ready", mac: false });
   const secret = "SECRET-PAYLOAD";
   for (const bad of [
-    { type: "floatingDock", dock: secret },
+    { type: "lookUp", word: null, open: secret },
     { type: "patch", version: "1", load: 1, patch: {} },
     { type: "openExternal", url: `javascript:${secret}` },
     { type: "constructor", note: secret },
@@ -311,9 +301,9 @@ test("a viewer message that is not well-formed changes nothing and is logged by 
   assert.deepEqual(errors, []);
   assert.equal(panel.view, undefined);
   assert.equal(logged.length, 9);
-  assert.match(logged[0]!, /floatingDock/);
+  assert.match(logged[0]!, /lookUp/);
   assert.equal(logged.join("\n").includes(secret), false);
   // A message that is fine still goes through.
-  await receive({ type: "toggleOutline" });
+  await receive({ type: "zen" });
   assert.equal(routed.length, 1);
 });

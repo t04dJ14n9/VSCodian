@@ -2,6 +2,36 @@
 
 ## 0.1.0 (unreleased)
 
+- Markdown: Long property values (objects, lists and text) now scroll inside
+  a lower box, so the note's body stays near the top. The limit is the same
+  while you edit.
+
+- Markdown: Scroll to the end of long link previews, see the destination
+  above the text, and optionally preview without holding Ctrl or Cmd.
+  Escape cancels pending previews and cards open away from the link.
+- Markdown: Open the resource map, project overviews, maps and logs from
+  the Projects sidebar in a compatible vault. Archived projects stay folded.
+- Markdown: Keep the moving caret below pinned headings and scroll before it reaches the bottom edge.
+
+- Markdown: Properties now recognizes objects and lists containing objects
+  as JSON. Click a value to edit it as JSON and save it as YAML. Tagged
+  and recursive values can be replaced directly in the YAML editor.
+
+- Markdown: Properties shows objects and lists of objects in full as
+  pretty-printed JSON. Long lines wrap without horizontal scrolling.
+  Tag and list pills show the bottoms of letters like g and y.
+
+- Markdown: moving a note keeps links that still reach the same file.
+  If a link would break or open another file, Lumiere checks the replacement
+  in the selected link format and uses the vault path when needed. A link
+  to a root file can use `/X.md` to distinguish it from a new neighbour.
+- Markdown: clicking `assets/image.png` now tries the vault root, the note's
+  folder and then the indexed path suffix, so the link can still open
+  `old/assets/image.png` after the note moves. Relative paths drop any
+  `..` above the vault root. The folder links `.`, `..`, `./` and `../`
+  name no note, so moving a note leaves them unchanged even when a note
+  shares the folder's name.
+
 - Markdown: Vim's `u` no longer takes one round trip per typed character
   after an insert. In Vim's insert mode the first key reaches the document at
   once and the rest follow when you pause for a second, leave insert mode,

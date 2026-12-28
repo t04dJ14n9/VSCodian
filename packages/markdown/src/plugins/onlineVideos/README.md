@@ -9,7 +9,7 @@ site, YouTube included, is an ordinary remote image, which Embeds shows as
 nothing is loaded.
 
 The plugin keeps the id `onlineVideos`, and so its setting
-`lumiere.markdown.plugins.onlineVideos.enabled`, from when it carded video
+`vscodian.markdown.plugins.onlineVideos.enabled`, from when it carded video
 sites; renaming it would drop users' settings. Its title is "Embedded tweets".
 
 ## How it works
@@ -98,7 +98,7 @@ the widget's origin passes it then and not otherwise.
 Injects `render` (for workspace trust) and `rpc` (Links `open`, for the card's
 button); provides no services; has no host half. Listens to
 `render/postProcess` and answers `render/claimedHeight`. Emits no events.
-`lumiere.markdown.plugins.onlineVideos.enabled` (default true) is the only
+`vscodian.markdown.plugins.onlineVideos.enabled` (default true) is the only
 setting; switched off, the links fall back to Embeds (a remote image).
 
 ## Limits and known differences from Obsidian
@@ -117,13 +117,12 @@ setting; switched off, the links fall back to Embeds (a remote image).
   `www.twitter.com` and `www.x.com` links, which Obsidian's pattern does not
   match either, are not embedded.
 - Obsidian's widget selects its source when clicked; a frame takes the click
-  itself, so the caret reveals the source as for an image instead.
+  itself, so the caret reveals the source instead, the frame kept below it.
 - The theme is read when the tweet is drawn: a theme change shows after the note
   renders again.
 - A frame's height follows only a resize message that is an object, as Obsidian
   reads it; a widget that posts it as a JSON string keeps the starting height.
-- The Spotify, SoundCloud, Vimeo, Hugging Face and npm cards, all Bilibili cards,
-  the YouTube cards (video, playlist and channel) and the setting
-  `lumiere.markdown.onlineVideos.bilibiliPlayer` no longer exist: Obsidian has
-  none of the cards, and a link to those sites is a plain image. A Bilibili
-  inline player is tracked in issue #835.
+- There are no link cards (Spotify, SoundCloud, Vimeo, Hugging Face, npm,
+  Bilibili, YouTube video, playlist or channel): Obsidian has none, and a link
+  to those sites is a plain image. A Bilibili inline player is tracked in issue
+  #835.

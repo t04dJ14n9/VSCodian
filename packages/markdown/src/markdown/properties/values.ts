@@ -1,6 +1,11 @@
 import type { Document } from "yaml";
 import { loadYaml } from "./load-yaml";
-import type { PropertyKind } from "./types";
+import {
+  dateTextKind,
+  isJsonProperty,
+  type DisplayPropertyKind,
+  type PropertyKind,
+} from "./types";
 export type PropertyScalar = string | number | boolean | null;
 /** Scalars, scalar lists, and nested YAML maps/lists that Properties can set. */
 export type PropertyValue =
@@ -26,18 +31,11 @@ export function propertyInput(
       : undefined;
   }
   if (kind === "date" || kind === "datetime") {
-    const pattern =
-      kind === "date"
-        ? /^\d{4}-\d{2}-\d{2}$/
-        : /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
-    if (!pattern.test(text)) {
+    if (dateTextKind(text) !== kind) {
       return undefined;
     }
-    const date = new Date(text.slice(0, 10) + "T00:00:00Z");
-    return Number.isFinite(date.valueOf()) &&
-      date.toISOString().slice(0, 10) === text.slice(0, 10)
-      ? text
-      : undefined;
+    // A time without seconds is written with `:00`, as Obsidian writes it.
+    return text.length === "YYYY-MM-DDTHH:mm".length ? `${text}:00` : text;
   }
   return undefined;
 }
@@ -179,13 +177,15 @@ function matchesDateKind(kind: "date" | "datetime", value: unknown): boolean {
 }
 
 export function matchesPropertyKind(
-  kind: PropertyKind,
+  kind: DisplayPropertyKind,
   value: unknown,
 ): boolean {
   if (value === null || value === undefined) {
     return true;
   }
   switch (kind) {
+    case "json":
+      return isJsonProperty(value);
     case "text":
       return typeof value === "string";
     case "list":
@@ -230,7 +230,7 @@ export function obsidianDateTextFromYamlSource(
     return date;
   }
   const time = `${hour.padStart(2, "0")}:${minute!.padStart(2, "0")}`;
-  // Match propertyInput / prior toISOString path: drop zero seconds.
+  // The date and time field shows no zero seconds.
   const seconds = second!.padStart(2, "0");
   return seconds === "00" ? `${date}T${time}` : `${date}T${time}:${seconds}`;
 }
@@ -251,7 +251,7 @@ export function propertyDateText(value: Date, source?: string): string {
   if (iso.endsWith("T00:00:00.000Z")) {
     return iso.slice(0, 10);
   }
-  // Match inferPropertyKind / propertyInput: drop zero seconds.
+  // The date and time field shows no zero seconds.
   return iso.endsWith(":00.000Z") ? iso.slice(0, 16) : iso.slice(0, 19);
 }
 

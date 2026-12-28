@@ -18,7 +18,7 @@ async function editorFrame(page: Page): Promise<Frame> {
       return frame;
     }
   }
-  throw new Error("No Lumiere frame");
+  throw new Error("No VSCodian frame");
 }
 
 for (const vim of [false, true]) {
@@ -32,7 +32,7 @@ for (const vim of [false, true]) {
       settingsFile,
       JSON.stringify({
         ...(JSON.parse(settings) as object),
-        "lumiere.markdown.plugins.vim.enabled": vim,
+        "vscodian.markdown.plugins.vim.enabled": vim,
       }),
     );
     writeFileSync(note, "# Start\n\nText\n");
@@ -42,7 +42,11 @@ for (const vim of [false, true]) {
       const page = workbenchPage(browser);
       await openWorkbench(page);
       const frame = await editorFrame(page);
-      await frame.locator(".cm-line", { hasText: "Text" }).click();
+      // The live editor: its first-paint picture shows the same line at first.
+      await frame
+        .getByRole("textbox", { name: "Markdown content" })
+        .locator(".cm-line", { hasText: "Text" })
+        .click();
       if (vim) {
         await page.keyboard.type("o");
       } else {

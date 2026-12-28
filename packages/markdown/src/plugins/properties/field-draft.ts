@@ -2,18 +2,35 @@ import {
   frontmatter,
   propertyInput,
   propertyYamlInput,
+  settablePropertyValue,
   type PropertyValue,
 } from "../../markdown/properties";
+import { propertyNode } from "../../markdown/properties/edits";
+import {
+  jsonAsYamlDraft,
+  propertyYamlSource,
+} from "../../markdown/properties/yaml-draft";
 import type { PropertyKind } from "../../markdown/properties/types";
 import type { PropertyEditor } from "./control-edits";
 import {
+  codeBoxOf,
+  codeProblem,
+  goToCodeProblem,
+  paintCode,
+  reviewCodeProblem,
+  showCodeProblem,
+} from "./code-box";
+import {
   focusInput,
   inputText,
+  isDateField,
   isNativeInput,
   reportInputValidity,
+  setInputEditable,
   setInputText,
   setInputValidity,
 } from "./value-input";
+import { bindValueSuggestions } from "./value-suggestions";
 import { t } from "@workshop/l10n";
 
 /** Parsed frontmatter snapshot shared across property field bindings. */
@@ -28,6 +45,8 @@ export class PropertyField {
   private readonly input: HTMLElement;
   private readonly source: string;
   private readonly editor: PropertyEditor;
+  /** The header the draft was started from. */
+  private baseline: PropertyBaseline | undefined;
   /** Frontmatter bytes when editing started — reject commits if they change. */
   private expectedRaw = "";
   /** JSON snapshot of this property's value when editing started. */
@@ -51,11 +70,7 @@ export class PropertyField {
       this.captureBaseline(options.source);
     }
     this.original = inputText(options.input);
-    if (isNativeInput(options.input)) {
-      options.input.disabled = !options.editor;
-    } else {
-      options.input.contentEditable = String(!!options.editor);
-    }
+    setInputEditable(options.input, !!options.editor);
     this.registerEvents();
     this.registerLink();
   }
@@ -72,23 +87,41 @@ export class PropertyField {
     delete this.input.dataset.propertyEditing;
     setInputText(this.input, this.original);
     setInputValidity(this.input, "");
+    showCodeProblem(this.input, "");
     this.closeDisplay();
     this.editor?.refresh?.();
   }
 
+  private display(): HTMLElement | null | undefined {
+    const value =
+      this.input.closest?.(".metadata-property-value") ??
+      this.input.parentElement;
+    return value?.querySelector<HTMLElement>("[data-property-display]");
+  }
+
   private closeDisplay(): void {
-    const display = this.input.parentElement?.querySelector<HTMLElement>(
-      "[data-property-display]",
-    );
+    const display = this.display();
     if (display) {
+      const scrollTop = codeBoxOf(this.input)?.scrollTop;
       this.input.hidden = true;
       display.hidden = false;
+      if (scrollTop !== undefined) {
+        display.scrollTop = scrollTop;
+      }
     }
   }
 
   private parsedValue(): PropertyValue | undefined {
     const kind = this.input.dataset.propertyKind ?? "text";
     const text = inputText(this.input);
+    if (kind === "json") {
+      try {
+        const value: unknown = JSON.parse(text);
+        return settablePropertyValue(value) ? value : undefined;
+      } catch {
+        return undefined;
+      }
+    }
     if (kind === "yaml") {
       return propertyYamlInput(text);
     }
@@ -97,11 +130,17 @@ export class PropertyField {
 
   private reject(message: string): false {
     setInputValidity(this.input, message);
-    reportInputValidity(this.input);
+    // A code field says why in place; the browser's bubble would cover it.
+    if (showCodeProblem(this.input, codeProblem(this.input) ?? message)) {
+      goToCodeProblem(this.input);
+    } else {
+      reportInputValidity(this.input);
+    }
     return false;
   }
 
   private applyBaseline(header: PropertyBaseline | undefined): void {
+    this.baseline = header;
     this.expectedRaw = header?.raw ?? "";
     try {
       this.baselineValue = JSON.stringify(header?.values?.[this.key]);
@@ -117,14 +156,25 @@ export class PropertyField {
     this.applyBaseline(frontmatter(source));
   }
 
+  /** This property's YAML as written, comments included. */
+  private ownSource(header: PropertyBaseline | undefined): string | undefined {
+    if (!header?.yaml) {
+      return undefined;
+    }
+    const { body, document } = header.yaml;
+    return propertyYamlSource(body, propertyNode(document, this.key), document);
+  }
+
   private invalidMessage(): string {
+    if (this.input.dataset.propertyKind === "json") {
+      return t("Enter valid JSON for this property.");
+    }
     return this.input.dataset.propertyKind === "yaml"
       ? t("Enter valid YAML for this property.")
       : t("Enter a valid value for this property type.");
   }
 
-  private conflicted(): boolean {
-    const live = frontmatter(this.editor?.currentSource?.() ?? this.source);
+  private conflicted(live: PropertyBaseline | undefined): boolean {
     try {
       return JSON.stringify(live?.values?.[this.key]) !== this.baselineValue;
     } catch {
@@ -136,10 +186,12 @@ export class PropertyField {
     this.input.dataset.propertyCommitting = "true";
     delete this.input.dataset.propertyEditing;
     try {
-      const yaml =
-        this.input.dataset.propertyKind === "yaml"
-          ? inputText(this.input)
-          : undefined;
+      let yaml: string | undefined;
+      if (this.input.dataset.propertyKind === "json") {
+        yaml = jsonAsYamlDraft(value);
+      } else if (this.input.dataset.propertyKind === "yaml") {
+        yaml = inputText(this.input);
+      }
       return this.editor?.set(this.expectedRaw, this.key, value, yaml) ?? false;
     } finally {
       delete this.input.dataset.propertyCommitting;
@@ -156,7 +208,12 @@ export class PropertyField {
     if (value === undefined || invalidNative) {
       return this.reject(this.invalidMessage());
     }
-    if (this.conflicted() || !this.apply(value)) {
+    const live = frontmatter(this.editor?.currentSource?.() ?? this.source);
+    // Other properties may have changed while a refused draft waited here.
+    if (live && this.ownSource(live) === this.ownSource(this.baseline)) {
+      this.expectedRaw = live.raw;
+    }
+    if (this.conflicted(live) || !this.apply(value)) {
       this.input.dataset.propertyEditing = "true";
       return this.reject(t("The property changed. Reopen it and try again."));
     }
@@ -168,9 +225,7 @@ export class PropertyField {
   }
 
   private registerLink(): void {
-    const display = this.input.parentElement?.querySelector<HTMLElement>(
-      "[data-property-display]",
-    );
+    const display = this.display();
     const edit = display?.querySelector<HTMLElement>("[data-property-edit]");
     if (!edit || !display) {
       return;
@@ -207,6 +262,7 @@ export class PropertyField {
   }
 
   private registerEvents(): void {
+    this.registerSuggestions();
     this.input.addEventListener("focus", () => {
       // Retained idle rows keep their DOM input across reconciles; refresh the
       // conflict baseline when a new edit begins so earlier edits do not block it.
@@ -220,6 +276,8 @@ export class PropertyField {
       this.isDirty = true;
       this.input.dataset.propertyDirty = "true";
       setInputValidity(this.input, "");
+      paintCode(this.input);
+      reviewCodeProblem(this.input);
     });
     this.input.addEventListener("property-commit", (event) => {
       if (!this.commit()) {
@@ -235,7 +293,8 @@ export class PropertyField {
       }
     });
     this.input.addEventListener("paste", (event) => {
-      if (!isNativeInput(this.input)) {
+      // A date field takes a paste as a whole value itself.
+      if (!isNativeInput(this.input) && !isDateField(this.input)) {
         event.preventDefault();
         // Keep arbitrary clipboard markup out of the property DOM.
         this.input.ownerDocument.execCommand(
@@ -245,6 +304,23 @@ export class PropertyField {
         );
       }
     });
+  }
+
+  private registerSuggestions(): void {
+    const { valueLookup } = this.editor ?? {};
+    if (valueLookup && this.input.dataset.propertyKind === "text") {
+      bindValueSuggestions(this.input, {
+        lookup: () => valueLookup(this.key, []),
+        commit: () => this.commitAndLeave(),
+      });
+    }
+  }
+
+  private commitAndLeave(): void {
+    if (this.commit()) {
+      this.closeDisplay();
+      this.row()?.focus();
+    }
   }
 
   private keyDown(event: KeyboardEvent): void {
@@ -260,7 +336,10 @@ export class PropertyField {
     event.preventDefault();
     event.stopPropagation();
     this.cancel();
-    this.editor?.focusBody?.();
+    // As in Obsidian; a tall sheet must not scroll for it.
+    this.input
+      .closest<HTMLElement>("[data-property-row]")
+      ?.focus({ preventScroll: true });
   }
 
   private saveShortcut(event: KeyboardEvent): boolean {
@@ -279,19 +358,15 @@ export class PropertyField {
     if (event.key !== "Enter" || event.shiftKey) {
       return false;
     }
-    // Multiline YAML drafts need Enter for newlines; commit with Ctrl/Cmd+Enter.
-    const yamlNewline =
-      this.input.dataset.propertyKind === "yaml" &&
-      !(event.metaKey || event.ctrlKey);
-    if (yamlNewline) {
+    if (
+      this.input.tagName === "TEXTAREA" &&
+      !(event.metaKey || event.ctrlKey)
+    ) {
       return true;
     }
     event.preventDefault();
     event.stopPropagation();
-    if (this.commit()) {
-      this.closeDisplay();
-      this.row()?.focus();
-    }
+    this.commitAndLeave();
     return true;
   }
 }

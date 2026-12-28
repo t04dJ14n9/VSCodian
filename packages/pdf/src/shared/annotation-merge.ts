@@ -1,5 +1,5 @@
 /**
- * An annotation is told apart by its `/NM` on its page (Lumiere's get a
+ * An annotation is told apart by its `/NM` on its page (VSCodian's get a
  * fresh UUID when made), not by its `ref`: refs are object numbers each
  * viewer's engine hands out, so two panes give different annotations the
  * same one. Refs in the merged file are made unique again, and popups and
@@ -36,7 +36,7 @@ const EMPTY: StoreBundle = {
   ids: new Map(),
 };
 
-/** The bundle in a version 2 annotation file; undefined for any other text. */
+/** The bundle in a plain annotation file; undefined for any other text. */
 function parseStoreBundle(text: string): StoreBundle | undefined {
   let file: unknown;
   try {
@@ -44,10 +44,10 @@ function parseStoreBundle(text: string): StoreBundle | undefined {
   } catch {
     return undefined;
   }
-  if (!isRecord(file) || file.version !== 2 || !isRecord(file.bundle)) {
+  if (!isRecord(file)) {
     return undefined;
   }
-  const { pages, items, resources, ...fields } = file.bundle;
+  const { pages, items, resources, ...fields } = file;
   if (
     fields.format !== "embedpdf/annotations" ||
     fields.version !== 1 ||
@@ -82,7 +82,7 @@ function validItem(item: unknown): boolean {
   );
 }
 
-/** No file is an empty one; undefined when the text is not a version 2 file. */
+/** No file is an empty one; undefined when the text is not a bundle. */
 function bundleOf(text: string | undefined): StoreBundle | undefined {
   return text === undefined ? EMPTY : parseStoreBundle(text);
 }
@@ -165,8 +165,31 @@ export function applyAnnotationOps(
 }
 
 /**
+ * The file with `contents` as the note of annotation `id`; as it is when the
+ * file has no such annotation, which is not brought back for its note.
+ */
+export function withAnnotationNote(
+  disk: string | undefined,
+  id: string,
+  contents: string,
+): string | undefined {
+  const current = bundleOf(disk);
+  if (!current) {
+    throw new Error("Invalid annotation bundle");
+  }
+  const entries = entriesOf(current);
+  const entry = entries.get(id);
+  if (!entry) {
+    return disk;
+  }
+  const data = { ...dataOf(entry.item), contents };
+  entries.set(id, { ...entry, item: { ...entry.item, data } });
+  return writeBundle([...entries.values()], [current]);
+}
+
+/**
  * The annotations in a file's text by identity, with what each says and its
- * ref in that file; undefined when the text is not a version 2 file. A
+ * ref in that file; undefined when the text is not a bundle. A
  * viewer compares what it shows with this to apply another pane's changes.
  */
 export function annotationEntries(
@@ -187,7 +210,7 @@ export function annotationEntries(
 /**
  * Whether two annotation files hold the same annotations, each saying the
  * same, however they are written out (a merge writes refs and fields anew).
- * Texts that are not version 2 files are the same only when equal.
+ * Texts that are not bundles are the same only when equal.
  */
 export function sameAnnotations(
   a: string | undefined,
@@ -271,7 +294,7 @@ function writeBundle(
     items,
     resources: namedResources(items, sources),
   };
-  return `${JSON.stringify({ version: 2, bundle }, null, 2)}\n`;
+  return `${JSON.stringify(bundle, null, 2)}\n`;
 }
 
 /**

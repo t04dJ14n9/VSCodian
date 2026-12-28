@@ -53,9 +53,9 @@ async function keptNotes(page: Page): Promise<(string | undefined)[]> {
   return typeof text === "string"
     ? (
         JSON.parse(text) as {
-          bundle: { items: { data: { contents?: string } }[] };
+          items: { data: { contents?: string } }[];
         }
-      ).bundle.items.map((item) => item.data.contents)
+      ).items.map((item) => item.data.contents)
     : [];
 }
 
@@ -212,7 +212,7 @@ test("emptying a note removes it, and the card closes", async ({ page }) => {
   await expect(card(page)).toHaveCount(0);
 });
 
-test("one of Lumiere's own marks offers Edit Note in its card", async ({
+test("one of VSCodian's own marks offers Edit Note in its card", async ({
   page,
 }) => {
   await open(page, "?toolbar=chrome");

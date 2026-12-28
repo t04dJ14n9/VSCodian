@@ -70,7 +70,7 @@ function revealNativeSelection(
   }
   const intent = navigation.begin();
   void navigation.revealPanel(panel.id, selection, intent).catch((error) => {
-    console.error("Lumiere editor selection reveal failed", error);
+    console.error("VSCodian editor selection reveal failed", error);
   });
 }
 
@@ -230,8 +230,10 @@ function createPanelShell(
     ...preloadFields(extensionUri),
     pdfEngine: pdfEngine(panel.webview, extensionUri),
     active: () => isActivePanel(provider.viewType, binding.document, panel),
+    // Without a column VS Code shows the panel in the active group, over what
+    // is read there (a PDF, when a quote is added to a note from it).
     reveal() {
-      panel.reveal();
+      panel.reveal(panel.viewColumn);
     },
     dispose() {
       panel.dispose();
@@ -323,8 +325,8 @@ function resolveEditorPanel(
 
 /**
  * A missing note (`code test.md`) opens in the built-in text editor, whose
- * buffer the user saves to create it (product lock 2026-11-04). With Lumiere
- * associated directly VS Code asks Lumiere first, so hand the tab back.
+ * buffer the user saves to create it (product lock 2026-11-04). With VSCodian
+ * associated directly VS Code asks VSCodian first, so hand the tab back.
  */
 function openMissingNoteAsText(
   document: vscode.TextDocument,
@@ -340,7 +342,7 @@ function openMissingNoteAsText(
     .then(
       () => panel.dispose(),
       (error: unknown) => {
-        console.error("Lumiere could not open a missing note as text", error);
+        console.error("VSCodian could not open a missing note as text", error);
         panel.dispose();
       },
     );

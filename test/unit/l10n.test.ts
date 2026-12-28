@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -11,7 +11,7 @@ import {
 import { externalize } from "../../scripts/manifest-nls";
 
 function source(text: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "lumiere-l10n-"));
+  const dir = mkdtempSync(join(tmpdir(), "vscodian-l10n-"));
   const file = join(dir, "a.ts");
   writeFileSync(file, text);
   return file;
@@ -33,6 +33,21 @@ test("every literal t() message is collected, under any import name; a computed 
   assert.deepEqual([...messages.keys()].sort(), ["Open", "Page", "Page {0}"]);
   assert.equal(errors.length, 1);
   assert.match(errors[0]!, /a\.ts:6: t\(\) needs its message as a literal/u);
+});
+
+test("a plugin manifest's title and description are messages", () => {
+  const root = mkdtempSync(join(tmpdir(), "vscodian-l10n-"));
+  const dir = join(root, "markdown", "src", "plugins", "x");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, "manifest.ts");
+  writeFileSync(
+    file,
+    'export default defineManifest({ id: "x", title: "Ex", description: "Does x.", contributes: { commands: [{ id: "a", title: "A" }] } } as const);',
+  );
+  assert.deepEqual(
+    [...collectMessages([file]).messages.keys()],
+    ["Ex", "Does x."],
+  );
 });
 
 test("a file that does not import the translator is not read for messages", () => {
@@ -62,11 +77,11 @@ test("a translation must cover every message, keep its placeholders, and drop un
 test("the manifest's text becomes %key% placeholders, its English in package.nls.json", () => {
   const { contributes, nls } = externalize({
     commands: [
-      { command: "x.open", title: "Open", category: "Lumiere", icon: "$(go)" },
+      { command: "x.open", title: "Open", category: "VSCodian", icon: "$(go)" },
     ],
     configuration: [
       {
-        title: "Lumiere",
+        title: "VSCodian",
         properties: {
           "x.mode": {
             type: "string",
@@ -87,7 +102,7 @@ test("the manifest's text becomes %key% placeholders, its English in package.nls
     {
       command: "x.open",
       title: "%command.x.open.title%",
-      category: "Lumiere",
+      category: "VSCodian",
       icon: "$(go)",
     },
   ]);

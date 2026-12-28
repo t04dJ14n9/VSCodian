@@ -9,6 +9,12 @@ import type { VaultFile, VaultIndex } from "../vault/api";
 import { linksHost } from "./host";
 import { protocol } from "./protocol";
 
+/** The one intent these navigations begin, as `open` then receives it. */
+const intent = {
+  requestId: 0,
+  token: { cancelled: false, onCancel: () => () => {}, cancel() {} },
+};
+
 test("links host owns handlers, fixes source identity, confirms schemes and routes side and tab opens", async () => {
   let a: (value: unknown) => void = () => {};
   let b: (value: unknown) => void = () => {};
@@ -45,6 +51,7 @@ test("links host owns handlers, fixes source identity, confirms schemes and rout
   const confirms: string[] = [];
   const navigation: Navigation = {
     scheme: "vscode",
+    begin: () => intent,
     registerReveal: () => () => {},
     registerNativeLinks: () => () => {},
     external: async (href) => {
@@ -117,8 +124,8 @@ test("links host owns handlers, fixes source identity, confirms schemes and rout
     "Heading",
     "side",
     undefined,
-    undefined,
-    { preserveFocus: false },
+    intent,
+    { preserveFocus: false, fromLink: true },
   ]);
   assert.equal((opens.at(-2) as { source: string }).source, panel.document.uri);
   // open({ tab }) is a kept tab (Mod-click, Mod+Enter); otherwise here.
@@ -144,10 +151,14 @@ test("links host owns handlers, fixes source identity, confirms schemes and rout
   });
   assert.deepEqual((opens.at(-1) as unknown[])[6], {
     preserveFocus: false,
+    fromLink: true,
     asText: true,
   });
   await client.call(protocol, "open", { href: "New", wiki: true, side: false });
-  assert.deepEqual((opens.at(-1) as unknown[])[6], { preserveFocus: false });
+  assert.deepEqual((opens.at(-1) as unknown[])[6], {
+    preserveFocus: false,
+    fromLink: true,
+  });
   // Host GUI: basename MD (with/without .md) create+open; relative stay open-only.
   for (const href of ["MissingNote", "MissingNote.md"] as const) {
     opens.length = 0;
@@ -226,6 +237,7 @@ test("a wikilink with a colon or a bare percent opens or creates that note", asy
   const confirms: string[] = [];
   const navigation: Navigation = {
     scheme: "vscode",
+    begin: () => intent,
     registerReveal: () => () => {},
     registerNativeLinks: () => () => {},
     external: async (href) => {
@@ -293,8 +305,8 @@ test("a wikilink with a colon or a bare percent opens or creates that note", asy
       "",
       "here",
       undefined,
-      undefined,
-      { preserveFocus: false },
+      intent,
+      { preserveFocus: false, fromLink: true },
     ],
   ]);
 
@@ -312,8 +324,8 @@ test("a wikilink with a colon or a bare percent opens or creates that note", asy
       "",
       "side",
       undefined,
-      undefined,
-      { preserveFocus: false },
+      intent,
+      { preserveFocus: false, fromLink: true },
     ],
   ]);
 
@@ -427,6 +439,7 @@ async function linksOn(
   const confirms: string[] = [];
   const navigation: Navigation = {
     scheme,
+    begin: () => intent,
     registerReveal: () => () => {},
     registerNativeLinks: () => () => {},
     external: async (href) => {

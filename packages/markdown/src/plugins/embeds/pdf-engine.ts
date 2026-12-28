@@ -4,7 +4,12 @@
  * (`pdf-documents.ts` shares each among the embeds of one file).
  */
 import type { LocalEngine } from "@embedpdf/engine";
-import type { OpenedPdf, RenderedPdfPage } from "./pdf-documents";
+import {
+  OutsidePageError,
+  type OpenedPdf,
+  type RenderedPdfPage,
+} from "./pdf-documents";
+import { boxArea, type PdfBox } from "./pdf-subpath";
 import { t } from "@workshop/l10n";
 
 type EngineDocument = Awaited<ReturnType<LocalEngine["open"]>>;
@@ -90,11 +95,71 @@ export async function openPdfInEngine(
   }
   return {
     pageCount: pages.length,
-    render: (page, targetWidth) =>
-      renderPage(pdf, { pages, page, targetWidth }),
+    render: (page, targetWidth, pixelRatio = 1, box) =>
+      box
+        ? renderBox(pdf, { pages, page, box, targetWidth, pixelRatio })
+        : renderPage(pdf, { pages, page, targetWidth, pixelRatio }),
     close: () => pdf.close(),
   };
 }
+
+/** The most a box's picture holds: a side past this, or 16 megapixels. */
+const MAX_BOX_SIDE = 4096;
+const MAX_BOX_PIXELS = 16_000_000;
+
+/** A box of a page, as wide as it is shown (`targetWidth` CSS pixels). */
+async function renderBox(
+  pdf: EngineDocument,
+  {
+    pages,
+    page,
+    box,
+    targetWidth,
+    pixelRatio,
+  }: {
+    pages: readonly PageLayout[];
+    page: number;
+    box: PdfBox;
+    targetWidth: number;
+    pixelRatio: number;
+  },
+): Promise<RenderedPdfPage> {
+  const layout = pages[page - 1];
+  const area = layout && boxArea(box, layout);
+  if (!layout || !area) {
+    throw new OutsidePageError(t("This part of the page is not in the PDF"));
+  }
+  const turned = layout.rotation === 90 || layout.rotation === 270;
+  // The picture's height over its width, as the page is turned.
+  const ratio = turned ? area.width / area.height : area.height / area.width;
+  const width = Math.max(
+    1,
+    Math.round(
+      Math.min(
+        targetWidth * pixelRatio,
+        MAX_BOX_SIDE,
+        MAX_BOX_SIDE / ratio,
+        Math.sqrt(MAX_BOX_PIXELS / ratio),
+      ),
+    ),
+  );
+  const raster = await pdf.page(layout.ref).render.raw({
+    target: { kind: "rect", rect: area },
+    viewport: { kind: "width", width },
+    rotation: layout.rotation,
+    includeAnnotations: true,
+  });
+  return {
+    pageCount: pages.length,
+    page,
+    width: raster.width,
+    height: raster.height,
+    rgba: new Uint8ClampedArray(raster.data),
+  };
+}
+
+/** A page's bitmap is at most this many times the embed's target width. */
+const MAX_BITMAP_WIDTH_FACTOR = 3;
 
 /** Render a 1-indexed page into an RGBA pixel buffer. */
 async function renderPage(
@@ -103,7 +168,13 @@ async function renderPage(
     pages,
     page: requestedPage,
     targetWidth,
-  }: { pages: readonly PageLayout[]; page: number; targetWidth: number },
+    pixelRatio,
+  }: {
+    pages: readonly PageLayout[];
+    page: number;
+    targetWidth: number;
+    pixelRatio: number;
+  },
 ): Promise<RenderedPdfPage> {
   const page = Math.min(
     Math.max(1, Math.floor(requestedPage || 1)),
@@ -119,10 +190,17 @@ async function renderPage(
     turned ? layout.size.height : layout.size.width,
   );
   const scale = Math.max(1, Math.min(2.5, targetWidth / pageWidth));
+  const cssWidth = Math.max(1, Math.round(pageWidth * scale));
+  // A poster or drawing page is far wider than it is shown (the canvas is
+  // shrunk to the pane), and its pixels at full size would be hundreds of MB.
+  const bitmapWidth = Math.min(
+    Math.round(pageWidth * scale * pixelRatio),
+    targetWidth * MAX_BITMAP_WIDTH_FACTOR,
+  );
   const raster = await pdf.page(layout.ref).render.raw({
     viewport: {
       kind: "width",
-      width: Math.max(1, Math.round(pageWidth * scale)),
+      width: Math.max(1, bitmapWidth),
     },
     rotation: layout.rotation,
     includeAnnotations: true,
@@ -132,6 +210,7 @@ async function renderPage(
     page,
     width: raster.width,
     height: raster.height,
+    cssWidth,
     rgba: new Uint8ClampedArray(raster.data),
   };
 }

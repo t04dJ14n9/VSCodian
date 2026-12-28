@@ -16,7 +16,7 @@ const OTHER = "file:///vault/other.md";
 interface StartOptions {
   mode?: "workbench" | "textEditor";
   panel?: { uri: string; text: string };
-  /** A Lumiere panel in another group; not `editors.active()`. */
+  /** A VSCodian panel in another group; not `editors.active()`. */
   otherPanel?: { uri: string; text: string };
   textEditor?: { uri: string; text: string };
   kept?: string[];
@@ -54,10 +54,16 @@ async function start(options: StartOptions = {}) {
       : undefined;
   const panel = asPanel(options.panel);
   const otherPanel = asPanel(options.otherPanel);
+  const openModeReads: (string | undefined)[] = [];
   const host = fakeHost({
     settings: {
-      get: <T>(key: string, fallback: T, _resource?: string): T =>
-        (key === "marp.open" ? (options.mode ?? fallback) : fallback) as T,
+      get: <T>(key: string, fallback: T, resource?: string): T => {
+        if (key !== "marp.open") {
+          return fallback;
+        }
+        openModeReads.push(resource);
+        return (options.mode ?? fallback) as T;
+      },
     },
     storage: {
       get: <T>(key: string, fallback: T): T =>
@@ -139,6 +145,7 @@ async function start(options: StartOptions = {}) {
     informs,
     applied,
     kept: () => kept,
+    openModeReads,
     panel,
   };
 }
@@ -185,10 +192,10 @@ test("Keep remembers a deck open in the text editor when marp.open is textEditor
     h.executed.filter((call) => call[0] !== "setContext"),
     [
       ["vscode.openWith", NOTE, MARKDOWN_EDITOR.viewType],
-      ["closeSiblingTabs", NOTE, "lumiere"],
+      ["closeSiblingTabs", NOTE, "vscodian"],
     ],
   );
-  assert.deepEqual(h.informs, ["This deck stays in Lumiere."]);
+  assert.deepEqual(h.informs, ["This deck stays in VSCodian."]);
   assert.deepEqual(h.errors, []);
 });
 
@@ -204,11 +211,11 @@ test("Keep remembers a *.markdown deck open in the text editor when marp.open is
     h.executed.filter((call) => call[0] === "vscode.openWith"),
     [["vscode.openWith", MARKDOWN_NOTE, MARKDOWN_EDITOR.viewType]],
   );
-  assert.deepEqual(h.informs, ["This deck stays in Lumiere."]);
+  assert.deepEqual(h.informs, ["This deck stays in VSCodian."]);
   assert.deepEqual(h.errors, []);
 });
 
-test("a kept *.markdown deck opened in Lumiere is not sent back to the text editor", async (t) => {
+test("a kept *.markdown deck opened in VSCodian is not sent back to the text editor", async (t) => {
   const h = await start({
     mode: "textEditor",
     textEditor: { uri: MARKDOWN_NOTE, text: DECK },
@@ -230,7 +237,7 @@ test("a kept *.markdown deck opened in Lumiere is not sent back to the text edit
   );
 });
 
-test("textEditor mode still redirects an unkept *.markdown deck that opens in Lumiere", async (t) => {
+test("textEditor mode still redirects an unkept *.markdown deck that opens in VSCodian", async (t) => {
   const h = await start({ mode: "textEditor" });
   t.after(() => h.root.dispose());
   const panel = {
@@ -248,7 +255,7 @@ test("textEditor mode still redirects an unkept *.markdown deck that opens in Lu
   );
 });
 
-test("a kept deck opened in Lumiere is not sent back to the text editor", async (t) => {
+test("a kept deck opened in VSCodian is not sent back to the text editor", async (t) => {
   const h = await start({
     mode: "textEditor",
     textEditor: { uri: NOTE, text: DECK },
@@ -270,7 +277,7 @@ test("a kept deck opened in Lumiere is not sent back to the text editor", async 
   );
 });
 
-test("textEditor mode still redirects an unkept deck that opens in Lumiere", async (t) => {
+test("textEditor mode still redirects an unkept deck that opens in VSCodian", async (t) => {
   const h = await start({ mode: "textEditor" });
   t.after(() => h.root.dispose());
   const panel = {
@@ -288,7 +295,7 @@ test("textEditor mode still redirects an unkept deck that opens in Lumiere", asy
   );
 });
 
-test("workbench mode leaves a deck in Lumiere", async (t) => {
+test("workbench mode leaves a deck in VSCodian", async (t) => {
   const h = await start({ mode: "workbench" });
   t.after(() => h.root.dispose());
   const panel = {
@@ -353,7 +360,7 @@ test("Keep, preview, export and toggle target the text-editor note", async (t) =
   assert.deepEqual(h.errors, []);
 });
 
-test("Keep, preview, export and toggle still target the active Lumiere panel", async (t) => {
+test("Keep, preview, export and toggle still target the active VSCodian panel", async (t) => {
   const h = await start({
     mode: "workbench",
     panel: { uri: NOTE, text: DECK },
@@ -390,7 +397,7 @@ test("Keep errors when no Markdown note is active", async (t) => {
   const h = await start({ mode: "textEditor" });
   t.after(() => h.root.dispose());
   await runCommand(h, "marp.keepInWorkshop");
-  assert.deepEqual(h.errors, ["Open a Marp deck to keep it in Lumiere."]);
+  assert.deepEqual(h.errors, ["Open a Marp deck to keep it in VSCodian."]);
   assert.deepEqual(h.kept(), []);
 });
 
@@ -403,7 +410,7 @@ test("isMarp is true for a deck in the text editor", async (t) => {
   assert.equal(contextValue(h.executed, true), true);
 });
 
-test("isMarp follows the active Lumiere panel, not a text editor in another group", async (t) => {
+test("isMarp follows the active VSCodian panel, not a text editor in another group", async (t) => {
   const h = await start({
     mode: "workbench",
     panel: { uri: NOTE, text: DECK },
@@ -411,4 +418,12 @@ test("isMarp follows the active Lumiere panel, not a text editor in another grou
   });
   t.after(() => h.root.dispose());
   assert.equal(contextValue(h.executed, true), true);
+});
+
+test("marp.open is read for the folder of the opened note", async (t) => {
+  const h = await start({ panel: { uri: NOTE, text: DECK } });
+  t.after(() => h.root.dispose());
+  h.root.emit("editor/opened", h.panel as never);
+  await flush();
+  assert.deepEqual(h.openModeReads, [NOTE]);
 });

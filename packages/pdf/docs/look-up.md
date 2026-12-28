@@ -2,7 +2,7 @@
 
 Look Up shows the Dictionary entry of a word, as Preview does. It is the
 plugin `pdfLookUp`, on by default where the viewer runs on macOS
-(`lumiere.pdf.lookUp.enabled`; it does nothing on Windows and Linux, and in
+(`vscodian.pdf.lookUp.enabled`; it does nothing on Windows and Linux, and in
 a remote window it follows the Mac the viewer is on, see below).
 
 ## What works natively, and what is a fallback
@@ -10,7 +10,7 @@ a remote window it follows the Mac the viewer is on, see below).
 | Gesture | Works? | How |
 | --- | --- | --- |
 | Force click (hard press) or three-finger tap, in VS Code and Cursor | **Yes**, the system's own popover, unverified on a Mac | Chromium never tells a webpage about the force of a click: on a force click (with the system's Look Up gesture set to "Force Click with one finger") or a three-finger tap, it reads the word under the pointer from the page's DOM and shows the Dictionary popover itself. This viewer draws pages as images, so there was no text to read. While Look Up is on, the viewer now puts the word the pointer rests on (or presses) into the page as invisible text, stretched over the word's glyphs (`look-up-word.tsx`), so Chromium finds it. The text sits just above the page picture and below links and annotations, so those keep their clicks; it never becomes a DOM selection (its `selectstart` is cancelled). |
-| Force click in WebKit (Safari, and the desktop app on the `hosts-snapshot-2026-11-21` branch; not VS Code, which is Chromium) | **Fallback** | WebKit fires `webkitmouseforcedown`: the viewer finds the word from the PDF's glyph boxes and the extension opens `dict://<word>` in the Dictionary app. |
+| Force click in WebKit (Safari; not VS Code, which is Chromium) | **Fallback** | WebKit fires `webkitmouseforcedown`: the viewer finds the word from the PDF's glyph boxes and the extension opens `dict://<word>` in the Dictionary app. |
 | Right-click → **Look Up** | **Fallback**, works wherever the menu does | The menu is available when Look Up is enabled on macOS. Its command resolves the saved right-click point, then opens Dictionary for that word. Blank space does nothing. A later hover cannot replace the clicked word, and scrolling or new reader input cancels the old target. |
 
 The right-click entry and the WebKit fallback open the Dictionary app
@@ -20,7 +20,7 @@ extensions.
 
 ## Remote windows
 
-In a Remote SSH or dev container window, Lumiere runs in an extension
+In a Remote SSH or dev container window, VSCodian runs in an extension
 host on the remote machine (Linux, say) while the viewer, and the
 Dictionary app, are on the reader's Mac. So Look Up goes by the OS the
 viewer runs on, not the extension host's:
@@ -74,7 +74,7 @@ switch. Only a real Mac can show the popover:
 2. Open a PDF in VS Code on macOS, rest the pointer on a word and press hard.
    The Dictionary popover opens on that word.
 3. Right-click a word and choose **Look Up**: the Dictionary app opens at it.
-4. Set `lumiere.pdf.lookUp.enabled` to `false`: the menu entry disappears and
+4. Set `vscodian.pdf.lookUp.enabled` to `false`: the menu entry disappears and
    a hard press finds nothing.
 5. In a Remote SSH window to a Linux machine, open a PDF there and repeat
    steps 2 and 3: they work on the Mac as in a local window. (Unverified: no

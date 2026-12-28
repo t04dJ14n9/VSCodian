@@ -1,8 +1,21 @@
 /**
  * The text Copy Link for Agents writes for a note selection, as
- * docs/agent-handoff-format.md defines it: Lumiere writes it, and
- * Lumiere PDF's agent bridge returns it for the note selection.
+ * docs/agent-handoff-format.md defines it: VSCodian writes it, and
+ * VSCodian PDF's agent bridge returns it for the note selection.
  */
+
+/** A longer selection is not quoted in what Copy Link for Agents copies. */
+export const MAX_QUOTED_LENGTH = 1000;
+
+/** `text` as it is quoted: line endings `\n`, trailing newlines dropped. */
+function quotedText(text: string): string {
+  return text.replace(/\r\n?/gu, "\n").replace(/\n+$/u, "");
+}
+
+/** Whether Copy Link for Agents quotes `text`: UTF-16 units, before the `> `. */
+export function isShortEnoughToQuote(text: string): boolean {
+  return quotedText(text).length <= MAX_QUOTED_LENGTH;
+}
 
 /**
  * A location as an @-mention names it: quoted when it has a space, as Claude
@@ -77,7 +90,7 @@ export function fileUriOfPath(path: string): string {
  * Notes quotes the same way, ahead of its link.
  */
 export function blockquote(text: string): string {
-  const lines = text.replace(/\r\n?/gu, "\n").replace(/\n+$/u, "").split("\n");
+  const lines = quotedText(text).split("\n");
   return lines.map((line) => (line ? `> ${line}` : ">")).join("\n");
 }
 
@@ -87,4 +100,14 @@ export function blockquote(text: string): string {
  */
 export function notePayload(reference: string, text: string): string {
   return `${reference}\n\n${blockquote(text)}\n`;
+}
+
+/**
+ * What Copy Link for Agents copies for a note: `notePayload`, or for a long
+ * selection the reference alone, which the agent opens to read the lines.
+ */
+export function copiedNotePayload(reference: string, text: string): string {
+  return isShortEnoughToQuote(text)
+    ? notePayload(reference, text)
+    : `${reference}\n`;
 }

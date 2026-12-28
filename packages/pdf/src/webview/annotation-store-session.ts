@@ -22,10 +22,10 @@ import { t } from "@workshop/l10n";
 let lastPdfWrite = 0;
 
 /**
- * The write that brings back Lumiere's annotations. Its events carry this id as
+ * The write that brings back VSCodian's annotations. Its events carry this id as
  * `origin.transaction.id`, which tells the file's annotations from new ones.
  */
-export const RESTORE_OP_ID = "lumiere-restore-annotations";
+export const RESTORE_OP_ID = "vscodian-restore-annotations";
 
 /** Where a session reads the load it belongs to and sends its messages. */
 export interface SessionHost {
@@ -33,6 +33,11 @@ export interface SessionHost {
   loadState(): LoadState | undefined;
   /** The viewer shows this file text from the host now (another editor's save). */
   keepStoreText(text: string | undefined): void;
+  /**
+   * Empty the undo history. EmbedPDF records every delete in it, so Undo
+   * would take back a removal that was another editor's.
+   */
+  forgetUndoSteps(): void;
 }
 
 interface LoadState {
@@ -54,9 +59,10 @@ type Change = "create" | "update" | "delete";
 
 /**
  * What the save session of one open document knows: which annotations are
- * Lumiere's, and the work in flight. Writes to the host run one at a time, in
- * the order they were asked for, and none starts before the file's own
- * annotations are back, or it would save a file without them.
+ * VSCodian's, and the work in flight. Saves are made one at a time, in the
+ * order they were asked for, and each is sent without waiting for the host to
+ * answer the one before; none starts before the file's own annotations are
+ * back, or it would save a file without them.
  */
 export class StoreSession {
   readonly ownership = new AnnotationOwnership();
@@ -66,12 +72,11 @@ export class StoreSession {
   private readonly deleting = new Set<string>();
   private lastRevision = 0;
   private resync = false;
-  private migratingLegacy = false;
   private started = false;
   private saveQueued = false;
   /**
    * Writes of the PDF over the file that the host has not confirmed, by
-   * number: Lumiere's annotations as they were when the PDF was taken, and
+   * number: VSCodian's annotations as they were when the PDF was taken, and
    * those of them changed since, whose change that PDF does not have.
    */
   private readonly pdfWrites = new Map<
@@ -127,7 +132,6 @@ export class StoreSession {
         );
         return;
       }
-      this.migratingLegacy = restored.legacy;
       this.ownership.imported(
         restored.annotations.map((found) => annotationKey(found.ref)),
       );
@@ -164,7 +168,7 @@ export class StoreSession {
     this.error(message);
   }
 
-  /** A change EmbedPDF has saved: Lumiere's go to the file, a PDF's own are reported. */
+  /** A change EmbedPDF has saved: VSCodian's go to the file, a PDF's own are reported. */
   committed(
     type: Change,
     refs: readonly AnnotationRef[],
@@ -197,7 +201,7 @@ export class StoreSession {
     }
   }
 
-  /** Annotations were read again: an Undo or Redo may have brought Lumiere's back. */
+  /** Annotations were read again: an Undo or Redo may have brought VSCodian's back. */
   resynced(): void {
     // Which changed is not known: any a pending PDF write took may have.
     for (const { sent, changedSince } of this.pdfWrites.values()) {
@@ -211,7 +215,7 @@ export class StoreSession {
     }
   }
 
-  /** Save Lumiere's annotations; changes that come while a save is queued share it. */
+  /** Save VSCodian's annotations; changes that come while a save is queued share it. */
   saveStore(): void {
     if (this.saveQueued || this.fileLeftAlone) {
       return;
@@ -219,7 +223,7 @@ export class StoreSession {
     this.saveQueued = true;
     this.run(
       async (state) => {
-        if (this.fileLeftAlone || this.edits.queueBehindPending(state.sha256)) {
+        if (this.fileLeftAlone) {
           return;
         }
         const history = this.resync;
@@ -233,11 +237,7 @@ export class StoreSession {
             isOwn: (key) => own.has(key),
           });
           this.edits.observe(text, history || this.resync ? batch : undefined);
-          const edits = this.edits.prepare(text, batch, {
-            migrating: this.migratingLegacy,
-            sha256: state.sha256,
-            revision: this.lastRevision,
-          });
+          const edits = this.edits.prepare(text, batch);
           sending = edits.save;
           this.host.post({
             type: "annotationStoreSave",
@@ -280,19 +280,14 @@ export class StoreSession {
       }
       const next =
         change.revision < this.lastRevision ? state.annotations : change.text;
-      const confirmed = this.edits.confirmsSnapshot(
-        change.save,
-        this.lastRevision,
-        next,
-      );
+      const confirmed = this.edits.confirmsSnapshot(change.save, next);
       if (change.save !== undefined) {
-        this.settleSave(change.save, true);
+        this.edits.settle(change.save, true);
       }
-      this.migratingLegacy = false;
       this.lastRevision = Math.max(this.lastRevision, change.revision);
       this.host.keepStoreText(next);
-      // The save export already observed every mark. A confirmation of that
-      // same set needs no engine work, even if new local edits are queued.
+      // The save's export already observed these marks, even if the page has
+      // sent newer edits since.
       if (!confirmed) {
         await this.showMergedAnnotations(next);
       }
@@ -300,6 +295,7 @@ export class StoreSession {
   }
 
   private async showMergedAnnotations(next: string | undefined): Promise<void> {
+    this.edits.forgetSentMarks();
     try {
       const lost = await showStoreFile(
         this.annotation,
@@ -308,6 +304,7 @@ export class StoreSession {
           deleting: this.deleting,
           protects: (id, key) => this.resync || this.edits.protects(id, key),
           next,
+          removed: () => this.host.forgetUndoSteps(),
         },
         RESTORE_OP_ID,
       );
@@ -347,18 +344,31 @@ export class StoreSession {
   }
 
   storeFailed(save: number): void {
-    this.settleSave(save, false);
+    this.edits.settle(save, false);
   }
 
-  private settleSave(save: number, kept: boolean): void {
-    if (this.edits.settle(save, kept)) {
-      this.saveStore();
+  /**
+   * The note in `ref`'s field as it would be kept, or null when there is
+   * nothing to keep. A tab closed with the focus in the field commits
+   * nothing, so the host holds this until a save with the mark arrives.
+   */
+  noteDraft(ref: AnnotationRef, text: string | null): void {
+    const state = this.host.loadState();
+    const id = this.edits.idOf(annotationKey(ref));
+    if (id && state && (this.load === undefined || state.load === this.load)) {
+      this.host.post({
+        type: "annotationNoteDraft",
+        load: state.load,
+        sha256: state.sha256,
+        id,
+        text,
+      });
     }
   }
 
   /**
    * The host wrote PDF write `write` over the file, and the viewer now has
-   * its hash. What went into it is the PDF's now. Lumiere's made since are
+   * its hash. What went into it is the PDF's now. VSCodian's made since are
    * saved again, under the new hash: the old one names a file no longer
    * there. One of those it took changed since, and only saving into the PDF
    * again keeps that change: the reader is told, as for any PDF annotation.
@@ -382,13 +392,13 @@ export class StoreSession {
     }
   }
 
-  /** PDF write `write` failed: what it took stays Lumiere's. */
+  /** PDF write `write` failed: what it took stays VSCodian's. */
   pdfWriteFailed(write: number): void {
     this.pdfWrites.delete(write);
   }
 
   /**
-   * Lumiere's annotations shown now: a deleted one stays Lumiere's for Undo
+   * VSCodian's annotations shown now: a deleted one stays VSCodian's for Undo
    * but is in no PDF taken now, and Undo after the write must find it so.
    */
   private async ownShown(): Promise<Set<string>> {

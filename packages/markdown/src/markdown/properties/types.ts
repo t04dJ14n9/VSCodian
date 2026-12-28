@@ -11,10 +11,14 @@ export const propertyKinds = [
   "aliases",
 ] as const;
 export type PropertyKind = (typeof propertyKinds)[number];
+// JSON is inferred per value and never belongs in the vault type registry.
+export type DisplayPropertyKind = PropertyKind | "json";
 export type PropertyTypes = Readonly<Record<string, PropertyKind>>;
 /** What a property type is called, in the reader's language. */
-export function propertyKindLabel(kind: PropertyKind): string {
+export function propertyKindLabel(kind: DisplayPropertyKind): string {
   switch (kind) {
+    case "json":
+      return t("JSON");
     case "text":
       return t("Text");
     case "list":
@@ -64,11 +68,26 @@ export function propertyTypes(value: unknown): value is PropertyTypes {
   );
 }
 
+function isMapping(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    Object.getPrototypeOf(value) === Object.prototype
+  );
+}
+
+export function isJsonProperty(value: unknown): boolean {
+  return Array.isArray(value) ? value.some(isMapping) : isMapping(value);
+}
+
 export function inferPropertyKind(
   key: string,
   value: unknown,
   types: PropertyTypes = {},
-): PropertyKind {
+): DisplayPropertyKind {
+  if (isJsonProperty(value)) {
+    return "json";
+  }
   const normalized = key.toLowerCase();
   const reserved = reservedPropertyKind(key);
   if (reserved) {
@@ -76,6 +95,30 @@ export function inferPropertyKind(
   }
   if (Object.hasOwn(types, normalized)) {
     return types[normalized]!;
+  }
+  return valuePropertyKind(value);
+}
+
+const DATE_TEXT =
+  /^(\d{4}-\d{2}-\d{2})([T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?$/;
+
+/** Whether `text` is a date or date and time of a day the calendar has. */
+export function dateTextKind(text: string): "date" | "datetime" | undefined {
+  const [, day, time] = DATE_TEXT.exec(text) ?? [];
+  const date = new Date(`${day}T00:00:00Z`);
+  if (
+    !Number.isFinite(date.valueOf()) ||
+    date.toISOString().slice(0, 10) !== day
+  ) {
+    return undefined;
+  }
+  return time ? "datetime" : "date";
+}
+
+/** The kind a value reads as by itself, whatever its property is called. */
+export function valuePropertyKind(value: unknown): DisplayPropertyKind {
+  if (isJsonProperty(value)) {
+    return "json";
   }
   if (Array.isArray(value)) {
     return "list";
@@ -90,16 +133,31 @@ export function inferPropertyKind(
     const iso = value.toISOString();
     return iso.endsWith("T00:00:00.000Z") ? "date" : "datetime";
   }
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return "date";
-  }
-  if (
-    typeof value === "string" &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(value)
-  ) {
-    return "datetime";
+  if (typeof value === "string") {
+    return dateTextKind(value) ?? "text";
   }
   return "text";
+}
+
+/**
+ * The types that apply to `value`: an empty one has nothing to read a kind
+ * from, so it also takes the kind its name has elsewhere in the vault.
+ */
+export function typesFor(
+  value: unknown,
+  types: PropertyTypes,
+  elsewhere: PropertyTypes = {},
+): PropertyTypes {
+  const isEmpty = value === null || value === undefined;
+  return isEmpty ? { ...elsewhere, ...types } : types;
+}
+
+export function samePropertyTypes(a: PropertyTypes, b: PropertyTypes): boolean {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => a[key] === b[key])
+  );
 }
 
 export function reservedPropertyKind(key: string): PropertyKind | undefined {
@@ -114,11 +172,12 @@ export function reservedPropertyKind(key: string): PropertyKind | undefined {
 
 export function canSetPropertyType(
   key: string,
-  kind: PropertyKind | null,
+  kind: DisplayPropertyKind | null,
 ): boolean {
   return (
     validPropertyName(key) &&
     !reservedPropertyKind(key) &&
+    kind !== "json" &&
     kind !== "tags" &&
     kind !== "aliases"
   );

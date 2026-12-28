@@ -16,7 +16,10 @@ export interface KeyContext {
 }
 
 export type KeyMove =
-  { type: "pan"; x: number; y: number } | { type: "page"; delta: 1 | -1 };
+  | { type: "pan"; x: number; y: number }
+  | { type: "page"; delta: 1 | -1 }
+  /** To the first page (-1) or the last (1). */
+  | { type: "end"; delta: 1 | -1 };
 
 type Side = keyof KeyContext["room"];
 
@@ -49,6 +52,7 @@ const PAGE_KEY_SIDES: Record<ScrollDirection, Record<1 | -1, Side>> = {
  *   A zoomed page in continuous mode just stops at its edge.
  * - PageDown/PageUp pan a screen along the reading direction while there is
  *   room, then turn the page in paged mode.
+ * - Home/End go to the first and the last page.
  */
 export function keyMove(key: string, view: KeyContext): KeyMove | undefined {
   const arrow = ARROWS[key];
@@ -57,6 +61,9 @@ export function keyMove(key: string, view: KeyContext): KeyMove | undefined {
   }
   if (key === "PageDown" || key === "PageUp") {
     return pageKeyMove(key === "PageDown" ? 1 : -1, view);
+  }
+  if (key === "Home" || key === "End") {
+    return { type: "end", delta: key === "End" ? 1 : -1 };
   }
   return undefined;
 }
@@ -69,7 +76,7 @@ export interface Modifiers {
 }
 
 /**
- * Left/Right with `lumiere.pdf.view.arrowsKeepPlace` on, which swaps them with
+ * Left/Right with `vscodian.pdf.view.arrowsKeepPlace` on, which swaps them with
  * the keep-place shortcut: the plain key turns the page keeping the zoom and
  * the place in it (as ⌥Arrow does by default), and ⌥Arrow (Ctrl+Alt+Arrow off
  * macOS) does what the plain key does by default. Undefined for other keys.

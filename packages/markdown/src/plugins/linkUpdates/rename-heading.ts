@@ -18,7 +18,7 @@ import { isMarkdownPath } from "../../shared/vault-path";
 import { t } from "@workshop/l10n";
 
 interface Services {
-  /** Undefined when the window has no Lumiere editors. */
+  /** Undefined when the window has no VSCodian editors. */
   editors: Editors | undefined;
   dialogs: Dialogs;
   vaults: Vaults;
@@ -39,7 +39,7 @@ export function headingNameProblem(
 ): string | undefined {
   const name = value.trim();
   if (!name) {
-    return "A heading needs a name.";
+    return t("A heading needs a name.");
   }
   if (name === heading.name) {
     return undefined;

@@ -19,7 +19,6 @@ import type { InspectLayout } from "../../../src/plugins/inspectLayout/api";
 import type { Vaults } from "../../../src/plugins/vault/api";
 import { commandsHost } from "../../../src/plugins/commands/host";
 import { attachmentsHost } from "../../../src/plugins/attachments/host";
-import { bridgeHost } from "../../../src/plugins/bridge/host";
 import { cursorBridgeHost } from "../../../src/plugins/cursorBridge/host";
 import { ideContextHost } from "../../../src/plugins/ideContext/host";
 import { registerMarkdownAssociation } from "../../../src/plugins/editor/associations";
@@ -31,6 +30,9 @@ import { editorHost } from "../../../src/plugins/editor/host";
 import { registerJumpHistory } from "../../../src/plugins/editor/jump-host";
 import type { EditorPanel, Selections } from "../../../src/plugins/editor/api";
 import { gitDiffEditorHost } from "../../../src/plugins/gitDiffEditor/host";
+import { memoryVaults, ROOT } from "../views/fakes";
+import { projectsHost } from "../../../src/plugins/projects/host";
+import { OPEN_COMMAND as projectsOpenCommand } from "../../../src/plugins/projects/manifest";
 import { graphHost } from "../../../src/plugins/graph/host";
 import { linkUpdatesHost } from "../../../src/plugins/linkUpdates/host";
 import { livePreviewHost } from "../../../src/plugins/livePreview/host";
@@ -69,7 +71,7 @@ import {
 import { fakeDocument, fakeHost, withHost } from "../../support/vscode-fake";
 import { extensionManifest } from "../../support/manifest";
 
-/** Lumiere's own entries in the shipped manifest (Lumiere PDF's sit beside them). */
+/** VSCodian's own entries in the shipped manifest (VSCodian PDF's sit beside them). */
 const manifest = extensionManifest();
 const isMarkdownOwned = (id: string) => id.startsWith(SETTING_PREFIX);
 const pkg = {
@@ -96,9 +98,9 @@ test("customEditors viewType matches MARKDOWN_EDITOR (runtime registration id)",
   assert.equal(MARKDOWN_EDITOR.viewType, contributionId("editor"));
 });
 
-test("every contributed command id equals contributionId(local) and uses Lumiere prefix", () => {
+test("every contributed command id equals contributionId(local) and uses VSCodian prefix", () => {
   for (const command of contributes.commands) {
-    assert.match(command.command, /^lumiere\.markdown\./);
+    assert.match(command.command, /^vscodian\.markdown\./);
     assert.doesNotMatch(command.command, /markdownWorkbench/);
     const local = command.command.slice(SETTING_PREFIX.length);
     assert.equal(command.command, contributionId(local));
@@ -133,6 +135,7 @@ test("tree hosts register open and search commands outside contributes", async (
   );
   const outsideContributes = new Set([
     outlineOpenCommand,
+    projectsOpenCommand,
     SEARCH_COMMAND,
     backlinksOpenCommand,
     outgoingOpenCommand,
@@ -143,7 +146,7 @@ test("tree hosts register open and search commands outside contributes", async (
     .sort();
   assert.deepEqual(capturedOutside, [...outsideContributes].sort());
   for (const id of capturedOutside) {
-    assert.match(id, /^lumiere\.markdown\./);
+    assert.match(id, /^vscodian\.markdown\./);
     assert.doesNotMatch(id, /markdownWorkbench/);
   }
   const alsoContributed = [...captured.ids].filter(
@@ -218,7 +221,7 @@ function activePanel(): EditorPanel {
     rpc: {
       handle: () => () => {},
       notify() {},
-      call: async () => undefined,
+      call: async () => ({ mode: "source" }),
       on: () => () => {},
     },
   } as unknown as EditorPanel;
@@ -279,7 +282,6 @@ function installHosts(
   root.plugin(cursorBridgeHost);
   root.plugin(ideContextHost);
   root.plugin(graphHost);
-  root.plugin(bridgeHost);
   root.plugin(scratchHost);
   root.plugin(templatesHost);
   root.plugin(marpHost);
@@ -337,7 +339,9 @@ async function captureTreeHostCommands(): Promise<{
   const workbench = viewHostWorkbench(ids, treeIds);
   provideHostServices(root, workbench);
   root.provide("outlineHub", fakeOutlineHub(workbench.views));
-  root.provide("vaults", idleVaults());
+  workbench.workspace.folders = () => [ROOT];
+  root.provide("vaults", memoryVaults({ "resources/moc.md": "" }).vaults);
+  root.plugin(projectsHost);
   root.provide("editors", idleEditors());
   root.plugin(outlineHost);
   root.plugin(tagsViewHost);
@@ -386,7 +390,10 @@ function viewHostWorkbench(
           setMessage() {},
           reveal: async () => {},
           expand: async () => {},
-          collapse: async () => {},
+          collapseAll: async () => {},
+          keepsExpansion: true,
+          onExpansionChanged: () => () => {},
+          selected: undefined,
           visible: false,
           onVisibilityChanged: () => () => {},
           dispose() {},
@@ -398,29 +405,6 @@ function viewHostWorkbench(
       },
     },
   });
-}
-
-/** Vault calls `apply` makes while refreshing; command callbacks are not run. */
-function idleVaults(): Vaults {
-  return {
-    async forDocument() {
-      throw new Error("unused");
-    },
-    async forWorkspace() {
-      return undefined;
-    },
-    async locate() {
-      return undefined;
-    },
-    async hasRootMarker() {
-      return false;
-    },
-    async text() {
-      return "";
-    },
-    async open() {},
-    all: () => [],
-  };
 }
 
 function idleEditors(): Editors {

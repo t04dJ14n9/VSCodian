@@ -54,14 +54,14 @@ async function withEngine<T>(
 ): Promise<T> {
   // PDFium as WebAssembly, as the viewer and every other host run it. In Node
   // the runtime would otherwise load its native addon for this platform,
-  // which no part of Lumiere ships and which crashed the Windows runner
+  // which no part of VSCodian ships and which crashed the Windows runner
   // (0xE0000008) before any test reported.
   const engine = localEngine({ runtime: { prefer: "wasm", wasmBinary: wasm } });
   try {
     return await run((bytes) =>
       engine.open(
         { kind: "bytes", bytes },
-        { identity: { displayName: "Lumiere" } },
+        { identity: { displayName: "VSCodian" } },
       ),
     );
   } finally {
@@ -85,7 +85,7 @@ test("highlight annotation survives download → atomic write → reopen", async
     const saved = await doc.download();
     await doc.close();
 
-    const dir = await mkdtemp(path.join(tmpdir(), "lumiere-ann-rt-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "vscodian-ann-rt-"));
     const target = path.join(dir, "annotated.pdf");
     await writeAtomicFile(
       target,
@@ -104,7 +104,7 @@ test("highlight annotation survives download → atomic write → reopen", async
   });
 });
 
-test("Lumiere's annotation file brings a highlight back on the same PDF, once, without touching its bytes", async () => {
+test("VSCodian's annotation file brings a highlight back on the same PDF, once, without touching its bytes", async () => {
   const bytes = await shortPdf();
   await withEngine(async (open) => {
     const doc = await open(bytes);
@@ -125,7 +125,7 @@ test("Lumiere's annotation file brings a highlight back on the same PDF, once, w
     assert.equal((await reopened.annotations.list()).annotations.length, 0);
     const stored = (await parseAnnotations(text))!;
     const result = await reopened.annotations.import(stored.bundle, {
-      pages: stored.pages,
+      pages: "same",
     });
     assert.deepEqual(result.dropped, []);
     const { annotations } = await reopened.annotations.list();
@@ -133,12 +133,12 @@ test("Lumiere's annotation file brings a highlight back on the same PDF, once, w
     const [restored] = annotations;
     assert.equal(restored?.subtype, "highlight");
     assert.equal(restored?.contents, "kept outside");
-    assert.equal(restored?.author, "Lumiere");
+    assert.equal(restored?.author, "VSCodian");
     assert.deepEqual((restored as { quadPoints: unknown }).quadPoints, [line]);
 
     // Importing again changes nothing: the names are taken.
     const again = await reopened.annotations.import(stored.bundle, {
-      pages: stored.pages,
+      pages: "same",
     });
     assert.deepEqual(
       again.dropped.map((drop) => drop.reason),
@@ -146,67 +146,6 @@ test("Lumiere's annotation file brings a highlight back on the same PDF, once, w
     );
     assert.equal((await reopened.annotations.list()).annotations.length, 1);
     await reopened.close();
-  });
-});
-
-test("an old version 1 file's annotations come back through the same import", async () => {
-  const bytes = await shortPdf();
-  const old = JSON.stringify({
-    version: 1,
-    annotations: [
-      {
-        annotation: {
-          id: "old-1",
-          pageIndex: 1,
-          type: 9,
-          segmentRects: [
-            { origin: { x: 72, y: 280 }, size: { width: 120, height: 18 } },
-          ],
-          strokeColor: "#FFE566",
-          color: "#FFE566",
-          opacity: 0.3,
-          blendMode: 1,
-          contents: "from v1",
-        },
-      },
-      {
-        annotation: {
-          id: "old-2",
-          pageIndex: 0,
-          type: 5,
-          rect: { origin: { x: 10, y: 20 }, size: { width: 80, height: 60 } },
-          color: "transparent",
-          opacity: 1,
-          strokeWidth: 6,
-          strokeColor: "#E44234",
-          strokeStyle: 1,
-        },
-      },
-    ],
-  });
-  await withEngine(async (open) => {
-    const doc = await open(bytes);
-    const stored = (await parseAnnotations(old))!;
-    assert.equal(stored.pages, "by-position");
-    const result = await doc.annotations.import(stored.bundle, {
-      pages: stored.pages,
-    });
-    assert.deepEqual(result.dropped, []);
-    const pages = (await doc.pages.list()).pages;
-    const found = (await doc.annotations.list()).annotations.map((one) => ({
-      subtype: one.subtype,
-      page: pages.findIndex(
-        (page) => page.ref.objectNumber === one.page.objectNumber,
-      ),
-    }));
-    assert.deepEqual(
-      found.sort((a, b) => a.page - b.page),
-      [
-        { subtype: "square", page: 0 },
-        { subtype: "highlight", page: 1 },
-      ],
-    );
-    await doc.close();
   });
 });
 
@@ -240,7 +179,7 @@ test("marks made on the same PDF in two panes, merged, both come back", async ()
     const reopened = await open(bytes);
     const stored = (await parseAnnotations(afterPane2!))!;
     const result = await reopened.annotations.import(stored.bundle, {
-      pages: stored.pages,
+      pages: "same",
     });
     assert.deepEqual(result.dropped, []);
     const { annotations } = await reopened.annotations.list();

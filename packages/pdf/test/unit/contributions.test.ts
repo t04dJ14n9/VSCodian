@@ -3,7 +3,12 @@ import { test } from "node:test";
 import { extensionManifest, pdfContributes } from "./support/manifest";
 
 interface Contributes {
-  commands: { command: string; title: string; enablement?: string }[];
+  commands: {
+    command: string;
+    title: string;
+    category?: string;
+    enablement?: string;
+  }[];
   configuration: { properties: Record<string, unknown> };
   menus: Record<string, { command: string; when?: string }[]>;
   keybindings?: {
@@ -16,48 +21,30 @@ interface Contributes {
 
 const contributes = pdfContributes<Contributes>();
 
-test("the selection envelope command is contributed and hidden from the palette", () => {
-  assert.ok(
-    contributes.commands.some(
-      (entry) => entry.command === "vscodeEmbedPdf.bridge.envelope",
-    ),
-  );
-  const palette = (
-    contributes.menus.commandPalette as { command: string; when?: string }[]
-  ).find((entry) => entry.command === "vscodeEmbedPdf.bridge.envelope");
-  assert.equal(palette?.when, "false");
-  assert.equal(
-    (contributes.keybindings ?? []).some(
-      (entry) => entry.command === "vscodeEmbedPdf.bridge.envelope",
-    ),
-    false,
-  );
-});
-
 test("Copy Link for Agents is the only agent command; Copy for Agent and Ask Agent are gone", () => {
   const commands = contributes.commands.map((entry) => entry.command);
-  assert.ok(commands.includes("lumiere.pdf.copyLinkForAgent"));
-  assert.ok(!commands.includes("lumiere.pdf.copyForAgent"));
+  assert.ok(commands.includes("vscodian.pdf.copyLinkForAgent"));
+  assert.ok(!commands.includes("vscodian.pdf.copyForAgent"));
   for (const [menu, entries] of Object.entries(contributes.menus)) {
     assert.ok(
-      !entries.some((entry) => entry.command === "lumiere.pdf.copyForAgent"),
+      !entries.some((entry) => entry.command === "vscodian.pdf.copyForAgent"),
       menu,
     );
   }
   assert.ok(
     contributes.menus["webview/context"]?.some(
-      (entry) => entry.command === "lumiere.pdf.copyLinkForAgent",
+      (entry) => entry.command === "vscodian.pdf.copyLinkForAgent",
     ),
     "webview/context",
   );
   assert.ok(
     !(contributes.menus["editor/title"] ?? []).some(
-      (entry) => entry.command === "lumiere.pdf.copyLinkForAgent",
+      (entry) => entry.command === "vscodian.pdf.copyLinkForAgent",
     ),
     "editor/title must not list Copy Link for Agents",
   );
   const palette = (contributes.menus["commandPalette"] ?? []).find(
-    (entry) => entry.command === "lumiere.pdf.copyLinkForAgent",
+    (entry) => entry.command === "vscodian.pdf.copyLinkForAgent",
   );
   assert.ok(palette, "commandPalette still registers the command entry");
   assert.equal(
@@ -67,7 +54,7 @@ test("Copy Link for Agents is the only agent command; Copy for Agent and Ask Age
   );
   assert.ok(
     !(contributes.keybindings ?? []).some(
-      (entry) => entry.command === "lumiere.pdf.copyForAgent",
+      (entry) => entry.command === "vscodian.pdf.copyForAgent",
     ),
   );
   // Ask Agent was renamed Copy Link for Agent, then Copy link to this, then
@@ -84,7 +71,7 @@ test("Copy Link for Agents is the only agent command; Copy for Agent and Ask Age
   );
   assert.ok(!JSON.stringify(contributes).includes("askAgent"));
   assert.ok(
-    "lumiere.pdf.copyLinkForAgent.target" in
+    "vscodian.pdf.copyLinkForAgent.target" in
       contributes.configuration.properties,
   );
 });
@@ -94,8 +81,8 @@ test("Copy Link for Notes sits right after Copy Link for Agents, on the same con
   const entry = (command: string) =>
     menu.find((item) => item.command === command) as
       { when?: string; group?: string } | undefined;
-  const agents = entry("lumiere.pdf.copyLinkForAgent");
-  const notes = entry("lumiere.pdf.copyLinkForNotes");
+  const agents = entry("vscodian.pdf.copyLinkForAgent");
+  const notes = entry("vscodian.pdf.copyLinkForNotes");
   assert.ok(agents && notes, "both items are on webview/context");
   assert.equal(notes.when, agents.when);
   assert.equal(agents.group, "0_agent@1");
@@ -106,28 +93,28 @@ test("Copy Link for Notes sits right after Copy Link for Agents, on the same con
     .filter((group) => group?.startsWith("0_agent@"));
   assert.equal(new Set(groupOrders).size, groupOrders.length, "one per slot");
   const command = contributes.commands.find(
-    (item) => item.command === "lumiere.pdf.copyLinkForNotes",
+    (item) => item.command === "vscodian.pdf.copyLinkForNotes",
   );
   assert.equal(command?.title, "Copy Link for Notes");
   assert.equal(
     command?.enablement,
     contributes.commands.find(
-      (item) => item.command === "lumiere.pdf.copyLinkForAgent",
+      (item) => item.command === "vscodian.pdf.copyLinkForAgent",
     )?.enablement,
   );
   // Like the agent item: out of the palette and the title bar, and no keys.
   const palette = (contributes.menus["commandPalette"] ?? []).find(
-    (item) => item.command === "lumiere.pdf.copyLinkForNotes",
+    (item) => item.command === "vscodian.pdf.copyLinkForNotes",
   );
   assert.equal(palette?.when, "false");
   assert.ok(
     !(contributes.menus["editor/title"] ?? []).some(
-      (item) => item.command === "lumiere.pdf.copyLinkForNotes",
+      (item) => item.command === "vscodian.pdf.copyLinkForNotes",
     ),
   );
   assert.ok(
     !(contributes.keybindings ?? []).some(
-      (item) => item.command === "lumiere.pdf.copyLinkForNotes",
+      (item) => item.command === "vscodian.pdf.copyLinkForNotes",
     ),
   );
   // It never reaches an agent chat, so it has no target setting of its own.
@@ -151,12 +138,12 @@ test("every default shortcut is scoped to the PDF viewer, to non-input focus and
     // Outline Ctrl+Alt+O must win over Go to Symbol even when the webview or
     // side bar has focus; it uses focusedView instead of the shared guards.
     if (
-      command === "lumiere.markdown.outline.focus" ||
+      command === "vscodian.markdown.outline.focus" ||
       command === "workbench.action.closeSidebar" ||
       command === "workbench.action.closeAuxiliaryBar" ||
       command === "workbench.action.closePanel"
     ) {
-      assert.match(when ?? "", /config\.lumiere\.pdf\.keyboardShortcuts/u);
+      assert.match(when ?? "", /config\.vscodian\.pdf\.keyboardShortcuts/u);
       assert.ok(key === "ctrl+alt+o" || mac === "ctrl+cmd+o", command);
       for (const chord of new Set([key, mac ?? key])) {
         assert.ok(!seen.has(`${chord}|${when}`), `duplicate ${chord}`);
@@ -164,14 +151,14 @@ test("every default shortcut is scoped to the PDF viewer, to non-input focus and
       }
       continue;
     }
-    assert.ok(command.startsWith("lumiere.pdf."), command);
+    assert.ok(command.startsWith("vscodian.pdf."), command);
     for (const clause of [
-      "activeCustomEditorId == 'lumiere.pdf.viewer'",
+      "activeCustomEditorId == 'vscodian.pdf.viewer'",
       "!inputFocus",
       "!sideBarFocus",
       "!panelFocus",
       "!auxiliaryBarFocus",
-      "config.lumiere.pdf.keyboardShortcuts",
+      "config.vscodian.pdf.keyboardShortcuts",
     ]) {
       assert.ok(when?.includes(clause), `${command} (${key}) lacks ${clause}`);
     }
@@ -182,7 +169,7 @@ test("every default shortcut is scoped to the PDF viewer, to non-input focus and
     }
   }
   const setting = contributes.configuration.properties[
-    "lumiere.pdf.keyboardShortcuts"
+    "vscodian.pdf.keyboardShortcuts"
   ] as { default: boolean };
   assert.equal(setting.default, true);
 });
@@ -199,24 +186,24 @@ test("Ctrl+Alt+O focuses the Outline for a PDF, and closes the chrome that hosts
     outlineKeys.map((entry) => [entry.command, entry.mac, entry.when]).sort(),
     [
       [
-        "lumiere.markdown.outline.focus",
+        "vscodian.markdown.outline.focus",
         "ctrl+cmd+o",
-        "activeCustomEditorId == 'lumiere.pdf.viewer' && focusedView != 'lumiere.markdown.outline' && config.lumiere.pdf.keyboardShortcuts",
+        "activeCustomEditorId == 'vscodian.pdf.viewer' && focusedView != 'vscodian.markdown.outline' && config.vscodian.pdf.keyboardShortcuts",
       ],
       [
         "workbench.action.closeAuxiliaryBar",
         "ctrl+cmd+o",
-        "lumiere.outline.side == pdf && focusedView == 'lumiere.markdown.outline' && auxiliaryBarFocus && config.lumiere.pdf.keyboardShortcuts",
+        "vscodian.outline.side == pdf && focusedView == 'vscodian.markdown.outline' && auxiliaryBarFocus && config.vscodian.pdf.keyboardShortcuts",
       ],
       [
         "workbench.action.closePanel",
         "ctrl+cmd+o",
-        "lumiere.outline.side == pdf && focusedView == 'lumiere.markdown.outline' && panelFocus && config.lumiere.pdf.keyboardShortcuts",
+        "vscodian.outline.side == pdf && focusedView == 'vscodian.markdown.outline' && panelFocus && config.vscodian.pdf.keyboardShortcuts",
       ],
       [
         "workbench.action.closeSidebar",
         "ctrl+cmd+o",
-        "lumiere.outline.side == pdf && focusedView == 'lumiere.markdown.outline' && sideBarFocus && config.lumiere.pdf.keyboardShortcuts",
+        "vscodian.outline.side == pdf && focusedView == 'vscodian.markdown.outline' && sideBarFocus && config.vscodian.pdf.keyboardShortcuts",
       ],
     ].sort(),
   );
@@ -228,26 +215,26 @@ test("Ctrl+Alt+O focuses the Outline for a PDF, and closes the chrome that hosts
   assert.ok(
     menus.some(
       (item) =>
-        item.command === "lumiere.pdf.expandOutline" &&
+        item.command === "vscodian.pdf.expandOutline" &&
         item.when ===
-          "view == lumiere.markdown.outline && lumiere.outline.side == pdf",
+          "view == vscodian.markdown.outline && vscodian.outline.side == pdf",
     ),
   );
   assert.ok(
     menus.some(
-      (item) => item.command === "lumiere.pdf.enableOutlineFollowCursor",
+      (item) => item.command === "vscodian.pdf.enableOutlineFollowCursor",
     ),
   );
   assert.ok(
     menus.some(
-      (item) => item.command === "lumiere.pdf.disableOutlineFollowCursor",
+      (item) => item.command === "vscodian.pdf.disableOutlineFollowCursor",
     ),
   );
 });
 
 test("Ctrl/Cmd+Shift+O opens Go to Outline Item… on the PDF viewer without colliding with Markdown or outline focus", () => {
   const goTo = contributes.commands.find(
-    (entry) => entry.command === "lumiere.pdf.goToOutlineItem",
+    (entry) => entry.command === "vscodian.pdf.goToOutlineItem",
   );
   assert.equal(goTo?.title, "Go to Outline Item…");
   const bindings = (contributes.keybindings ?? []) as {
@@ -263,10 +250,10 @@ test("Ctrl/Cmd+Shift+O opens Go to Outline Item… on the PDF viewer without col
     shiftO.map((entry) => [entry.command, entry.key, entry.mac, entry.when]),
     [
       [
-        "lumiere.pdf.goToOutlineItem",
+        "vscodian.pdf.goToOutlineItem",
         "ctrl+shift+o",
         "cmd+shift+o",
-        "activeCustomEditorId == 'lumiere.pdf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus && config.lumiere.pdf.keyboardShortcuts",
+        "activeCustomEditorId == 'vscodian.pdf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus && config.vscodian.pdf.keyboardShortcuts",
       ],
     ],
   );
@@ -274,31 +261,31 @@ test("Ctrl/Cmd+Shift+O opens Go to Outline Item… on the PDF viewer without col
   assert.equal(
     bindings.some(
       (entry) =>
-        entry.command === "lumiere.markdown.outline.focus" &&
+        entry.command === "vscodian.markdown.outline.focus" &&
         (entry.key === "ctrl+shift+o" || entry.mac === "cmd+shift+o"),
     ),
     false,
   );
   const palette = (
     contributes.menus.commandPalette as { command: string; when?: string }[]
-  ).find((entry) => entry.command === "lumiere.pdf.goToOutlineItem");
-  assert.equal(palette?.when, "activeCustomEditorId == 'lumiere.pdf.viewer'");
+  ).find((entry) => entry.command === "vscodian.pdf.goToOutlineItem");
+  assert.equal(palette?.when, "activeCustomEditorId == 'vscodian.pdf.viewer'");
 });
 
 test("Look Up is a setting, hidden from the palette and offered on macOS when enabled, with the clicked word resolved by its command", () => {
   const setting = contributes.configuration.properties[
-    "lumiere.pdf.lookUp.enabled"
+    "vscodian.pdf.lookUp.enabled"
   ] as { default: boolean };
   assert.equal(setting.default, true);
   const palette = (
     contributes.menus.commandPalette as { command: string; when?: string }[]
-  ).find((entry) => entry.command === "lumiere.pdf.lookUp");
+  ).find((entry) => entry.command === "vscodian.pdf.lookUp");
   assert.equal(palette?.when, "false");
   const menu = (
     contributes.menus["webview/context"] as { command: string; when?: string }[]
-  ).find((entry) => entry.command === "lumiere.pdf.lookUp");
+  ).find((entry) => entry.command === "vscodian.pdf.lookUp");
   assert.match(menu?.when ?? "", /isMac/u);
-  assert.match(menu?.when ?? "", /config\.lumiere\.pdf\.lookUp\.enabled/u);
+  assert.match(menu?.when ?? "", /config\.vscodian\.pdf\.lookUp\.enabled/u);
 });
 
 test("turning the page keeping the place: Option+Arrow on macOS, Ctrl+Alt+Arrow elsewhere, never plain Alt+Arrow (VS Code Go Back/Forward)", () => {
@@ -311,7 +298,7 @@ test("turning the page keeping the place: Option+Arrow on macOS, Ctrl+Alt+Arrow 
   assert.deepEqual(
     keep
       .map((entry) => [
-        entry.command.replace("lumiere.pdf.", ""),
+        entry.command.replace("vscodian.pdf.", ""),
         entry.key,
         entry.mac,
       ])
@@ -334,15 +321,15 @@ test("turning the page keeping the place: Option+Arrow on macOS, Ctrl+Alt+Arrow 
 test("zen mode: Enter and Exit are chosen by inZenMode, bound to Ctrl+Alt+Z (Ctrl+Cmd+Z on macOS) and Esc Esc, only in the PDF editor and under the shortcuts setting", () => {
   const commands = contributes.commands.map((entry) => entry.command);
   assert.ok(
-    commands.includes("lumiere.pdf.enterZen") &&
-      commands.includes("lumiere.pdf.exitZen"),
+    commands.includes("vscodian.pdf.enterZen") &&
+      commands.includes("vscodian.pdf.exitZen"),
   );
   const zen = (contributes.keybindings ?? []).filter((entry) =>
     /Zen$/u.test(entry.command),
   );
   assert.deepEqual(
     zen.map((entry) => [
-      entry.command.replace("lumiere.pdf.", ""),
+      entry.command.replace("vscodian.pdf.", ""),
       entry.key,
       entry.mac,
     ]),
@@ -355,9 +342,9 @@ test("zen mode: Enter and Exit are chosen by inZenMode, bound to Ctrl+Alt+Z (Ctr
   for (const entry of zen) {
     assert.match(
       entry.when ?? "",
-      /activeCustomEditorId == 'lumiere\.pdf\.viewer'/u,
+      /activeCustomEditorId == 'vscodian\.pdf\.viewer'/u,
     );
-    assert.match(entry.when ?? "", /config\.lumiere\.pdf\.keyboardShortcuts/u);
+    assert.match(entry.when ?? "", /config\.vscodian\.pdf\.keyboardShortcuts/u);
     assert.match(
       entry.when ?? "",
       entry.command.endsWith("enterZen") ? /!inZenMode/u : /(?<!!)inZenMode/u,
@@ -375,10 +362,10 @@ test("settings commands: Open Settings and the common toggles are in the palette
     "setDefaultPageLayout",
     "setDefaultScrollMode",
   ]) {
-    assert.ok(commands.includes(`lumiere.pdf.${id}`), id);
+    assert.ok(commands.includes(`vscodian.pdf.${id}`), id);
     const hidden = (
       contributes.menus.commandPalette as { command: string; when?: string }[]
-    ).find((entry) => entry.command === `lumiere.pdf.${id}`);
+    ).find((entry) => entry.command === `vscodian.pdf.${id}`);
     assert.equal(
       hidden,
       undefined,
@@ -387,7 +374,7 @@ test("settings commands: Open Settings and the common toggles are in the palette
   }
   assert.ok(
     (contributes.menus["webview/context"] as { command: string }[]).some(
-      (entry) => entry.command === "lumiere.pdf.openSettings",
+      (entry) => entry.command === "vscodian.pdf.openSettings",
     ),
   );
 });
@@ -406,17 +393,17 @@ test("the viewer declares limited Restricted Mode support, so PDFs render instea
   // The local MCP server must never be switched on by a workspace setting of an untrusted folder.
   assert.ok(
     untrusted?.restrictedConfigurations?.includes(
-      "lumiere.pdf.agentBridge.enabled",
+      "vscodian.pdf.agentBridge.enabled",
     ),
   );
   assert.ok(
     untrusted?.restrictedConfigurations?.includes(
-      "lumiere.pdf.copyLinkForAgent.target",
+      "vscodian.pdf.copyLinkForAgent.target",
     ),
   );
-  // The list is the extension's, shared with Lumiere's Markdown settings.
+  // The list is the extension's, shared with VSCodian's Markdown settings.
   for (const key of untrusted?.restrictedConfigurations ?? []) {
-    if (key.startsWith("lumiere.pdf.")) {
+    if (key.startsWith("vscodian.pdf.")) {
       assert.ok(key in contributes.configuration.properties, key);
     }
   }
@@ -424,7 +411,7 @@ test("the viewer declares limited Restricted Mode support, so PDFs render instea
 
 test("PDF location history has distinct commands and does not claim native or Vim shortcuts", () => {
   for (const name of ["historyBack", "historyForward"]) {
-    const command = `lumiere.pdf.${name}`;
+    const command = `vscodian.pdf.${name}`;
     assert.ok(contributes.commands.some((entry) => entry.command === command));
     assert.ok(
       contributes.menus["editor/title"]?.some(
@@ -441,12 +428,12 @@ test("PDF location history has distinct commands and does not claim native or Vi
 
 test("Copy Link for Agents is enabled when the PDF is active even without selection", () => {
   const command = contributes.commands.find(
-    (entry) => entry.command === "lumiere.pdf.copyLinkForAgent",
+    (entry) => entry.command === "vscodian.pdf.copyLinkForAgent",
   );
   assert.ok(command, "Copy link command");
   assert.match(
     command!.enablement ?? "",
-    /lumiere\.pdf\.pdfActive/,
+    /vscodian\.pdf\.pdfActive/,
     "enablement requires an active PDF, not a selection",
   );
   assert.doesNotMatch(
@@ -455,10 +442,10 @@ test("Copy Link for Agents is enabled when the PDF is active even without select
     "enablement must not require hasSelection",
   );
   const context = contributes.menus["webview/context"]?.find(
-    (entry) => entry.command === "lumiere.pdf.copyLinkForAgent",
+    (entry) => entry.command === "vscodian.pdf.copyLinkForAgent",
   );
   assert.ok(context?.when, "webview/context when");
-  assert.match(context!.when!, /webviewId == 'lumiere\.pdf\.viewer'/);
+  assert.match(context!.when!, /webviewId == 'vscodian\.pdf\.viewer'/);
   assert.doesNotMatch(
     context!.when!,
     /hasSelection/,
@@ -476,9 +463,9 @@ test("Copy Link for Agents is enabled when the PDF is active even without select
 
 test("pdfRegions setting defaults off and gates Select Region menus and shortcut", () => {
   const setting = contributes.configuration.properties[
-    "lumiere.pdf.regions.enabled"
+    "vscodian.pdf.regions.enabled"
   ] as { type?: string; default?: boolean } | undefined;
-  assert.ok(setting, "lumiere.pdf.regions.enabled must be contributed");
+  assert.ok(setting, "vscodian.pdf.regions.enabled must be contributed");
   assert.equal(setting?.type, "boolean");
   assert.equal(setting?.default, false);
 
@@ -489,161 +476,43 @@ test("pdfRegions setting defaults off and gates Select Region menus and shortcut
   ] as const;
   for (const menu of gatedMenus) {
     const entry = contributes.menus[menu]?.find(
-      (item) => item.command === "lumiere.pdf.selectRegionTool",
+      (item) => item.command === "vscodian.pdf.selectRegionTool",
     );
     assert.ok(entry, `${menu} Select Region entry`);
     assert.match(
       entry!.when ?? "",
-      /config\.lumiere\.pdf\.regions\.enabled/,
+      /config\.vscodian\.pdf\.regions\.enabled/,
       `${menu} must require regions.enabled`,
     );
   }
 
   const binding = (contributes.keybindings ?? []).find(
-    (entry) => entry.command === "lumiere.pdf.selectRegionTool",
+    (entry) => entry.command === "vscodian.pdf.selectRegionTool",
   );
   assert.ok(binding, "Select Region keybinding");
   assert.match(
     binding!.when ?? "",
-    /config\.lumiere\.pdf\.regions\.enabled/,
+    /config\.vscodian\.pdf\.regions\.enabled/,
     "keybinding must require regions.enabled",
   );
 });
 
-interface BookmarkContributes {
-  commands: {
-    command: string;
-    title: string;
-    category?: string;
-    icon?: string;
-  }[];
-  views: Record<string, { id: string; name: string; when: string }[]>;
-  viewsWelcome: { view: string; contents: string; when?: string }[];
-  menus: Record<string, { command: string; when?: string; group?: string }[]>;
-}
-const bookmarks = contributes as unknown as BookmarkContributes;
-
-test("bookmarks: Add and Go to are in the palette only for a PDF, Rename and Delete only on rows", () => {
-  const titles = Object.fromEntries(
-    bookmarks.commands
-      .filter((entry) => /Bookmark$|Bookmark…$/u.test(entry.title))
-      .map((entry) => [entry.command, [entry.category, entry.title]]),
-  );
-  assert.deepEqual(titles, {
-    "lumiere.pdf.addBookmark": ["PDF", "Add Bookmark"],
-    "lumiere.pdf.goToBookmark": ["PDF", "Go to Bookmark…"],
-    "lumiere.pdf.renameBookmark": ["PDF", "Rename Bookmark…"],
-    "lumiere.pdf.deleteBookmark": ["PDF", "Delete Bookmark"],
-  });
-  const palette = Object.fromEntries(
-    (bookmarks.menus["commandPalette"] ?? []).map((entry) => [
-      entry.command,
-      entry.when,
-    ]),
-  );
-  for (const id of ["addBookmark", "goToBookmark"]) {
-    assert.equal(
-      palette[`lumiere.pdf.${id}`],
-      "activeCustomEditorId == 'lumiere.pdf.viewer'",
-    );
-  }
-  for (const id of ["renameBookmark", "deleteBookmark"]) {
-    assert.equal(palette[`lumiere.pdf.${id}`], "false");
-  }
+test("PDF shares the Markdown Outline without a separate view or welcome text", () => {
+  const pdf = pdfContributes();
+  assert.equal(pdf.views, undefined);
+  assert.equal(pdf.viewsWelcome, undefined);
 });
 
-test("bookmarks: PDF Outline and PDF Bookmarks are Lumiere container views that are always there, and say what they wait for", () => {
-  const container = bookmarks.views["lumiere"] ?? [];
-  // The one Outline view is the Markdown outline's id; it shows the PDF's bookmarks too.
-  const view = container.find((entry) => entry.id === "lumiere.pdf.bookmarks");
-  assert.equal(
-    container.some((entry) => entry.id === "lumiere.pdf.outline"),
-    false,
-  );
-  assert.equal(view?.name, "PDF Bookmarks");
-  // Neither is gated on the PDF in front: they would come and go with the tab,
-  // and the Explorer's sections with them.
-  assert.equal(view?.when, undefined);
-  assert.deepEqual(bookmarks.views["explorer"], undefined);
-  const welcome = (id: string) =>
-    bookmarks.viewsWelcome
-      .filter((entry) => entry.view === id)
-      .map((entry) => [entry.contents, entry.when]);
-  assert.deepEqual(welcome("lumiere.pdf.bookmarks"), [
-    [
-      "No bookmarks yet.\n[Add Bookmark](command:lumiere.pdf.addBookmark)",
-      "lumiere.pdf.pdfActive",
-    ],
-    ["Open a PDF to see its bookmarks.", "!lumiere.pdf.pdfActive"],
-  ]);
-  assert.deepEqual(welcome("lumiere.pdf.outline"), []);
-});
-
-test("bookmarks: the view title adds one, and each row renames or deletes, inline and in its menu", () => {
-  const add = bookmarks.menus["view/title"]?.filter(
-    (entry) => entry.command === "lumiere.pdf.addBookmark",
-  );
-  assert.deepEqual(add, [
-    {
-      command: "lumiere.pdf.addBookmark",
-      when: "view == lumiere.pdf.bookmarks",
-      group: "navigation@1",
-    },
-  ]);
-  const rows = bookmarks.menus["view/item/context"] ?? [];
-  const groups = (command: string) =>
-    rows
-      .filter((entry) => entry.command === command)
-      .map((entry) => entry.group)
-      .sort();
-  assert.deepEqual(groups("lumiere.pdf.renameBookmark"), [
-    "1_modification@1",
-    "inline@1",
-  ]);
-  assert.deepEqual(groups("lumiere.pdf.deleteBookmark"), [
-    "1_modification@2",
-    "inline@2",
-  ]);
-  for (const entry of rows) {
-    assert.equal(
-      entry.when,
-      "view == lumiere.pdf.bookmarks && viewItem == lumiere.pdf.bookmark",
-    );
-  }
-  for (const entry of bookmarks.commands) {
-    if (entry.command === "lumiere.pdf.renameBookmark") {
-      assert.equal(entry.icon, "$(edit)");
-    }
-    if (entry.command === "lumiere.pdf.deleteBookmark") {
-      assert.equal(entry.icon, "$(trash)");
-    }
-  }
-});
-
-test("bookmarks: the editor's … menu has Add Bookmark and Go to Bookmark… for a PDF", () => {
-  const menu = Object.fromEntries(
-    (bookmarks.menus["editor/title"] ?? []).map((entry) => [
-      entry.command,
-      [entry.when, entry.group],
-    ]),
-  );
-  const viewer = "activeCustomEditorId == 'lumiere.pdf.viewer'";
-  assert.deepEqual(menu["lumiere.pdf.addBookmark"], [viewer, "1_pdfPage@4"]);
-  assert.deepEqual(menu["lumiere.pdf.goToBookmark"], [viewer, "1_pdfPage@5"]);
-});
-
-test("bookmarks: Add Bookmark is Preview's Cmd+D (Ctrl+D elsewhere), and Go to Bookmark has no key of its own", () => {
-  const bindings = (contributes.keybindings ?? []).filter((entry) =>
-    /Bookmark$/u.test(entry.command),
-  );
+// The Command Palette shows "Category: Title", so this is how searching for
+// VSCodian finds every command.
+test("every command is filed under VSCodian PDF", () => {
   assert.deepEqual(
-    bindings.map((entry) => [entry.command, entry.key, entry.mac]),
-    [["lumiere.pdf.addBookmark", "ctrl+d", "cmd+d"]],
+    contributes.commands.filter((entry) => entry.category !== "VSCodian PDF"),
+    [],
   );
-  // VS Code's own Ctrl/Cmd+D is Add Selection to Next Find Match, in a text
-  // editor: no other binding of ours takes the key.
-  const taken = (contributes.keybindings ?? []).filter(
-    (entry) => entry.key === "ctrl+d" || entry.mac === "cmd+d",
-  );
-  assert.equal(taken.length, 1);
+});
+
+// Setting texts name the commands as the Command Palette lists them.
+test("no setting text calls them PDF: commands", () => {
+  assert.doesNotMatch(JSON.stringify(contributes), /\*\*PDF:/u);
 });
