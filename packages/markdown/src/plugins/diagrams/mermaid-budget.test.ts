@@ -21,7 +21,6 @@ test("over-budget Sankey goes through capped render before either preparatory pa
   const { default: mermaid } = await import("mermaid");
   const initialize = mermaid.initialize;
   const parse = mermaid.parse;
-  const api = mermaid.mermaidAPI;
   const render = mermaid.render;
   let preparatoryParses = 0;
   let graphParses = 0;
@@ -35,18 +34,18 @@ test("over-budget Sankey goes through capped render before either preparatory pa
     preparatoryParses++;
     return parse(...args);
   }) as typeof parse;
-  mermaid.mermaidAPI = {
-    ...api,
-    getDiagramFromText: (...args) => {
-      graphParses++;
-      return api.getDiagramFromText(...args);
-    },
-  };
-  mermaid.render = (async (_id, source) => {
+  const prepare = mermaid.prepare;
+  mermaid.prepare = ((...args: Parameters<typeof prepare>) => {
+    graphParses++;
+    return prepare(...args);
+  }) as typeof prepare;
+  mermaid.render = (async (_id, source, options) => {
     received = source;
-    defaultsAtRender = Object.keys(
-      api.getSiteConfig().sankey?.nodeColors ?? {},
-    ).length;
+    const perCall =
+      options && !(options instanceof dom.window.Element)
+        ? (options as { config?: { sankey?: { nodeColors?: object } } }).config
+        : undefined;
+    defaultsAtRender = Object.keys(perCall?.sankey?.nodeColors ?? {}).length;
     // The existing public render contract substitutes a small non-Sankey diagram.
     return { svg: limitedSvg, diagramType: "flowchart-v2" };
   }) as typeof render;
@@ -71,7 +70,7 @@ test("over-budget Sankey goes through capped render before either preparatory pa
     ).renderMermaidSvg.bind(renderer);
     assert.equal(await draw(source), limitedSvg);
     assert.equal(received, source);
-    assert.equal(api.getSiteConfig().maxTextSize, 64);
+    assert.equal((await prepare("flowchart LR\nA-->B")).config.maxTextSize, 64);
     assert.equal(
       preparatoryParses,
       0,
@@ -91,7 +90,7 @@ test("over-budget Sankey goes through capped render before either preparatory pa
     renderer.dispose();
     mermaid.initialize = initialize;
     mermaid.parse = parse;
-    mermaid.mermaidAPI = api;
+    mermaid.prepare = prepare;
     mermaid.render = render;
     if (previousDocument) {
       Object.defineProperty(globalThis, "document", previousDocument);
@@ -107,7 +106,7 @@ test("over-budget Sankey goes through capped render before either preparatory pa
   }
 });
 
-test("raw-large but cleaned-small Sankey keeps editor defaults and authored colors after guarded rendering", async () => {
+test("raw-large Sankey is refused by Mermaid 13's raw-length limit, before node defaults", async () => {
   const dom = new JSDOM("");
   const previousDocument = Object.getOwnPropertyDescriptor(
     globalThis,
@@ -123,18 +122,14 @@ test("raw-large but cleaned-small Sankey keeps editor defaults and authored colo
     value: dom.window,
   });
   const { default: mermaid } = await import("mermaid");
-  const { categoryColors, readMermaidPalette } = await import("./theme");
   const initialize = mermaid.initialize;
-  const parse = mermaid.parse;
-  const render = mermaid.render;
-  const seen: Array<Record<string, string> | undefined> = [];
+  const prepare = mermaid.prepare;
+  let preparations = 0;
   mermaid.initialize = (config) => initialize({ ...config, maxTextSize: 64 });
-  mermaid.render = (async (_id, source) => {
-    const parsed = await parse(source);
-    assert.notEqual(parsed, false);
-    seen.push(mermaid.mermaidAPI.getConfig().sankey?.nodeColors);
-    return { svg: "<svg></svg>", diagramType: parsed && parsed.diagramType };
-  }) as typeof render;
+  mermaid.prepare = ((...args: Parameters<typeof prepare>) => {
+    preparations++;
+    return prepare(...args);
+  }) as typeof prepare;
   const renderer = new DiagramRenderer(
     { debug() {}, warn() {}, error() {} },
     undefined,
@@ -152,23 +147,22 @@ test("raw-large but cleaned-small Sankey keeps editor defaults and authored colo
       }
     ).renderMermaidSvg.bind(renderer);
     assert.ok(source.length > 64 && source.length < 512);
-    assert.equal(await draw(source), "<svg></svg>");
+    // Mermaid 13 checks maxTextSize on the raw text, before it cleans
+    // comments and front matter, so a raw-large source is over the limit
+    // even when its cleaned text would fit (Mermaid 12 cleaned first).
+    await assert.rejects(draw(source), (error: { code?: string }) => {
+      assert.equal(error.code, "LIMIT");
+      return true;
+    });
     assert.equal(
-      seen.length,
-      2,
-      "ordinary capped render precedes preparation for raw-large source",
+      preparations,
+      0,
+      "no node defaults prepared for a source over the limit",
     );
-    assert.equal(
-      seen[1]?.Source,
-      categoryColors(
-        readMermaidPalette(dom.window.document as unknown as Document),
-      )[0],
-    );
-    assert.equal(seen[1]?.Target, "#ff0000");
   } finally {
     renderer.dispose();
     mermaid.initialize = initialize;
-    mermaid.render = render;
+    mermaid.prepare = prepare;
     if (previousDocument) {
       Object.defineProperty(globalThis, "document", previousDocument);
     } else {

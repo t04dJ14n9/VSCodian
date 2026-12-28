@@ -40,15 +40,18 @@ async function sanitizeRequest(
   }
 }
 
-test("an allowed vault's diagram is sanitized with MathML kept", async () => {
+// Mermaid 13's math extension draws `$$...$$` as SVG paths, not KaTeX's
+// MathML, so no render asks the sanitizer for its MathML profile.
+test("an allowed vault's diagram keeps foreignObject and asks for no MathML", async () => {
   const asked = await sanitizeRequest(true, 'flowchart LR\n  A["$$x^2$$"]');
   assert.equal(asked?.allowForeignObject, true);
-  assert.equal(asked?.allowMathMl, true);
+  assert.notEqual(asked?.allowMathMl, true);
 });
 
-test("a diagram of an allowed vault asks for MathML whatever it holds", async () => {
+test("a diagram of an allowed vault asks for no MathML whatever it holds", async () => {
   const asked = await sanitizeRequest(true, "flowchart LR\n  A --> B");
-  assert.equal(asked?.allowMathMl, true);
+  assert.equal(asked?.allowForeignObject, true);
+  assert.notEqual(asked?.allowMathMl, true);
 });
 
 test("a diagram of a vault not allowed is sanitized with no MathML", async () => {

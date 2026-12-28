@@ -176,7 +176,8 @@ export function selectedDiagramSource(
  */
 function spansSeveralNodes(range: Range, svg: SVGSVGElement): boolean {
   let touched = 0;
-  for (const node of svg.querySelectorAll(".node")) {
+  // Mermaid 13's mindmap nodes are `g.mindmap-node`, not `g.node`.
+  for (const node of svg.querySelectorAll(".node, .mindmap-node")) {
     if (range.intersectsNode(node) && ++touched > 1) {
       return true;
     }
