@@ -99,7 +99,10 @@ test("Insert Template, in a fresh window, replaces the selection and leaves the 
 
     const inserted = `TemplateTarget on ${today()}`;
     await expect(editor).toContainText(`alpha ${inserted} gamma`);
-    // The note gets the focus back from the Quick Pick after the edit lands.
+    // The inserted text shows up before the note has the keyboard back from
+    // the Quick Pick: in the 0.1.64 release run the text was already there,
+    // yet the "!" typed next went nowhere. Seeing the text does not mean the
+    // note can take keys, so wait for the focus to return before typing.
     await expect
       .poll(() =>
         editor.evaluate(
