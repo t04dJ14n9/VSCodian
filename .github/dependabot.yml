@@ -22,6 +22,10 @@ updates:
       # line start (#1014). Drop this once a release fixes it.
       - dependency-name: "@codemirror/view"
         versions: ["6.44.x"]
+      # Obsidian's `selection=` links count PDF.js's text items, and other
+      # versions split a page's text differently: keep Obsidian's (5.3 for
+      # Obsidian 1.16; docs/ARCHITECTURE.md, "Links into PDFs").
+      - dependency-name: "pdfjs-dist"
   - package-ecosystem: github-actions
     # "/" covers .github/workflows; the composite actions each have their own
     # action.yml, which Dependabot reads only from a directory of its own.
