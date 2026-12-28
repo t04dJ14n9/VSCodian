@@ -736,7 +736,10 @@ test("the host answers a [[ list with no match with that row", async () => {
   root.provide("vault", index());
   root.provide("rpc", pair.host);
   const document = fakeDocument({ uri: "file:///vault/Home.md" });
-  await root.plugin(suggestHost, { panel: { document } as PanelShell });
+  root.plugin(suggestHost, { panel: { document } as PanelShell });
+  // Cordis rc.16 validates a plugin's configuration before loading it, so
+  // starting takes one more microtask than awaiting the handle yields.
+  await root.settled();
   const items = await pair.client.call(protocol, "query", {
     kind: "link",
     query: "Brand new",
