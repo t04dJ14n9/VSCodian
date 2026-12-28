@@ -685,10 +685,12 @@
   overflow: hidden;
   background: transparent;
   color: transparent;
+  /* CodeMirror gives a focused field in the note `caret-color: initial
+     !important`: the colour of its text, here transparent. */
   caret-color: var(
     --vscode-editorCursor-foreground,
     var(--property-foreground)
-  );
+  ) !important;
   font: inherit;
   letter-spacing: inherit;
   tab-size: inherit;

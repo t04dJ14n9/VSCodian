@@ -292,6 +292,20 @@ test("selected JSON is read above the selection's colour, whatever the theme's",
   assert.match(rule, /pointer-events: none;/);
 });
 
+test("the caret shows in code, whose own text is transparent", () => {
+  const css = readFileSync(
+    new URL("./properties.css", import.meta.url),
+    "utf8",
+  );
+  const rule =
+    /\n\.metadata-property-value \.property-code > textarea\.metadata-input-yaml \{([^}]*)\}/.exec(
+      css,
+    )?.[1] ?? "";
+  assert.match(rule, /\bcolor: transparent;/);
+  // drawSelection's `.cm-content :focus` rule is `!important` too.
+  assert.match(rule, /caret-color: [^;]*editorCursor[^;]*!important;/);
+});
+
 test("editing a sibling in YAML keeps the exact integer from the source", () => {
   withSheetWindow((window) => {
     const source = "---\nmeta:\n  serial: 9007199254740993\n  by: old\n---\n";
