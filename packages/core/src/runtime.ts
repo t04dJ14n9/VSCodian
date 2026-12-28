@@ -10,7 +10,18 @@ function onCordisServiceChange(
   cordis: CordisContext,
   listener: (name: string) => void,
 ): Disposer {
-  const stop = cordis.on("internal/service", listener);
+  const stop = cordis[CordisContext.services].on("service", listener);
+  return () => void stop();
+}
+
+/** Cordis reports errors that no caller can receive, such as a failed disposal. */
+function onCordisError(
+  cordis: CordisContext,
+  listener: (error: unknown) => void,
+): Disposer {
+  const stop = cordis[CordisContext.components].on("error", (_fiber, error) =>
+    listener(error),
+  );
   return () => void stop();
 }
 
@@ -54,9 +65,7 @@ export class Runtime {
     this.bus = new EventBus(rank);
     this.detach.push(
       onCordisServiceChange(this.cordis, (name) => this.notify(name)),
-      this.cordis.logger.exporter({
-        export: (message) => this.reportCordisError(message),
-      }) as Disposer,
+      onCordisError(this.cordis, (error) => this.reportCordisError(error)),
     );
   }
 
@@ -127,16 +136,11 @@ export class Runtime {
   }
 
   /** Cordis logs its own failures; plugin failures are reported by the plugin. */
-  private reportCordisError(message: { type: string; args: unknown[] }): void {
-    if (message.type !== "error") {
-      return;
-    }
-    const isReported = message.args.some(
-      (arg) =>
-        typeof arg === "object" && arg !== null && this.reported.has(arg),
-    );
+  private reportCordisError(error: unknown): void {
+    const isReported =
+      typeof error === "object" && error !== null && this.reported.has(error);
     if (!isReported) {
-      this.logger.error("Plugin runtime error", message.args[0]);
+      this.logger.error("Plugin runtime error", error);
     }
   }
 }
