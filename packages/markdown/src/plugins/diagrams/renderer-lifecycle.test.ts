@@ -3,6 +3,10 @@ import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { JSDOM } from "jsdom";
 import type { MermaidConfig } from "mermaid";
+import {
+  effectiveMermaidConfig,
+  type EffectiveMermaidConfig,
+} from "./mermaid-effective-config.test";
 import { DiagramRenderer } from "./renderer";
 import { categoryColors, readMermaidPalette } from "./theme";
 
@@ -54,17 +58,26 @@ for (const failingOld of [false, true]) {
       const entered = deferred();
       const release = deferred();
       const initializations: MermaidConfig[] = [];
-      const captures: Array<{ source: string; config: MermaidConfig }> = [];
+      const captures: Array<{
+        source: string;
+        config: EffectiveMermaidConfig;
+      }> = [];
       let first = true;
-      mermaid.initialize = (config) => {
+      mermaid.initialize = (config = {}) => {
         initializations.push(config);
         initialize(config);
       };
       // Only the geometry-dependent final SVG draw is intercepted. Actual
       // Mermaid parsing/directive normalization supplies the effective config.
-      mermaid.render = (async (_id, source) => {
-        await mermaid.parse(source);
-        captures.push({ source, config: mermaid.mermaidAPI.getConfig() });
+      mermaid.render = (async (
+        _id: string,
+        source: string,
+        options?: Parameters<typeof mermaid.prepare>[1],
+      ) => {
+        captures.push({
+          source,
+          config: await effectiveMermaidConfig(mermaid, source, options),
+        });
         if (first) {
           first = false;
           entered.resolve();
@@ -127,7 +140,7 @@ for (const failingOld of [false, true]) {
           palette.surface,
           "replacement cache key and effective Mermaid theme must agree",
         );
-        assert.equal(last?.htmlLabels, true);
+        assert.equal(last?.html?.labels, true);
         assert.equal(last?.securityLevel, "strict");
         assert.equal(last?.sankey?.nodeColors?.Source, "#ff0000");
         assert.equal(
@@ -140,7 +153,8 @@ for (const failingOld of [false, true]) {
           "replacement must wait for the old complete global transaction",
         );
         assert.deepEqual(
-          mermaid.mermaidAPI.getSiteConfig().sankey?.nodeColors ?? {},
+          (await effectiveMermaidConfig(mermaid, "sankey-beta\nSite,Check,1\n"))
+            .sankey?.nodeColors ?? {},
           {},
         );
       } finally {

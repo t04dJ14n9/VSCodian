@@ -231,12 +231,24 @@ test("large flowcharts scroll inside the column", async ({ page }) => {
 
   await reveal(page, "## panorama");
   await expect
-    .poll(() => fitAt(page, "flowchart TB"), { timeout: 15000 })
-    .toMatchObject({ svgInsidePre: true });
+    .poll(async () => (await fitAt(page, "flowchart TB")).svgWidth, {
+      timeout: 15000,
+    })
+    .toBeGreaterThan(400);
   const tall = await fitAt(page, "flowchart TB");
   expect(tall.svgWidth, JSON.stringify(tall)).toBeGreaterThan(400);
-  expect(tall.svgWidth).toBeLessThan(900);
   expect(tall.svgHeight).toBeGreaterThan(1200);
   expect(tall.preClientHeight).toBeGreaterThanOrEqual(tall.svgHeight);
+  // Mermaid 12 drew this panorama about 900px wide, inside the column.
+  // Mermaid 13 lays the same source out about 1070px wide, a little past the
+  // column, so the fence scrolls it instead of widening the note.
+  if (tall.svgWidth <= tall.preClientWidth + 2) {
+    expect(tall.svgInsidePre, JSON.stringify(tall)).toBe(true);
+  } else {
+    expect(tall.preClientWidth).toBeLessThanOrEqual(tall.scrollerClientWidth);
+    expect(tall.preScrollWidth, JSON.stringify(tall)).toBeGreaterThan(
+      tall.preClientWidth,
+    );
+  }
   expect(tall.scrollerScrollWidth).toBeLessThan(tall.scrollerClientWidth + 48);
 });

@@ -167,11 +167,11 @@ test("renderer reinitializes on real host palette changes and preserves source a
   const configurations: Array<{
     theme?: string;
     securityLevel?: string;
-    htmlLabels?: boolean;
+    html?: { labels?: boolean };
     themeVariables?: Record<string, string>;
   }> = [];
   const sources: string[] = [];
-  mermaid.initialize = ((configuration) =>
+  mermaid.initialize = ((configuration = {}) =>
     configurations.push(configuration)) as typeof mermaid.initialize;
   mermaid.render = (async (_id: string, source: string) => {
     sources.push(source);
@@ -216,7 +216,7 @@ test("renderer reinitializes on real host palette changes and preserves source a
       assert.equal(config.securityLevel, "strict");
     }
     assert.deepEqual(
-      configurations.map((config) => config.htmlLabels),
+      configurations.map((config) => config.html?.labels),
       [false, false, true],
     );
     assert.deepEqual(sources, Array(4).fill(source));
@@ -250,17 +250,24 @@ test("real Mermaid base derivation keeps nested chart colors distinct and dark E
       theme: "base",
       themeVariables: mermaidThemeVariables(palette),
     });
-    const variables = mermaid.mermaidAPI.getConfig().themeVariables;
+    const variables = (
+      await mermaid.prepare(
+        "wardley-beta\ntitle Tea\nanchor Business [0.95, 0.63]",
+      )
+    ).config.themeVariables as Record<
+      string,
+      Record<string, string> | undefined
+    >;
     assert.equal(variables.attributeBackgroundColorOdd, palette.surface);
     assert.equal(variables.attributeBackgroundColorEven, palette.background);
     assert.equal(variables.sequenceNumberColor, palette.background);
-    assert.equal(variables.cynefin.complexBg, palette.surface);
-    assert.equal(variables.cynefin.cliffColor, palette.foreground);
-    assert.equal(variables.wardley.evolutionStroke, palette.foreground);
-    assert.equal(variables.radar.graticuleColor, palette.border);
-    assert.equal(variables.treeView.labelColor, palette.foreground);
-    assert.equal(variables.treeView.lineColor, palette.line);
-    const plot = String(variables.xyChart.plotColorPalette).split(",");
+    assert.equal(variables.cynefin?.complexBg, palette.surface);
+    assert.equal(variables.cynefin?.cliffColor, palette.foreground);
+    assert.equal(variables.wardleyEvolutionColor, palette.foreground);
+    assert.equal(variables.radar?.graticuleColor, palette.border);
+    assert.equal(variables.treeView?.labelColor, palette.foreground);
+    assert.equal(variables.treeView?.lineColor, palette.line);
+    const plot = String(variables.xyChart?.plotColorPalette).split(",");
     assert.equal(new Set(plot).size, 12);
   } finally {
     dom.window.close();
@@ -272,24 +279,25 @@ test("actual Mermaid parsing retains authored classDef, style and linkStyle hex 
   mermaid.initialize({
     theme: "base",
     securityLevel: "strict",
-    htmlLabels: false,
     themeVariables: mermaidThemeVariables(readMermaidPalette()),
   });
-  const diagram = await mermaid.mermaidAPI.getDiagramFromText(
+  const diagram = await mermaid.prepare(
     "flowchart LR\nA-->B\nclassDef red fill:#f00,stroke:#00f\nclass A red\nstyle B fill:#0f0\nlinkStyle 0 stroke:#f80\n",
   );
-  const db = diagram.db as unknown as {
-    getClasses(): Map<string, { styles: string[] }>;
-    getVertices(): Map<string, { styles: string[]; classes: string[] }>;
-    getEdges(): Array<{ style: string[] }>;
+  const db = diagram.parse.model as unknown as {
+    classes: Array<{ id: string; styles: string[] }>;
+    vertices: Array<{ id: string; styles: string[]; classes: string[] }>;
+    edges: Array<{ style: string[] }>;
   };
-  assert.deepEqual(db.getClasses().get("red")?.styles, [
+  assert.deepEqual(db.classes.find((c) => c.id === "red")?.styles, [
     "fill:#f00",
     "stroke:#00f",
   ]);
-  assert.deepEqual(db.getVertices().get("A")?.classes, ["red"]);
-  assert.deepEqual(db.getVertices().get("B")?.styles, ["fill:#0f0"]);
-  assert.ok(db.getEdges()[0]?.style.includes("stroke:#f80"));
+  assert.deepEqual(db.vertices.find((v) => v.id === "A")?.classes, ["red"]);
+  assert.deepEqual(db.vertices.find((v) => v.id === "B")?.styles, [
+    "fill:#0f0",
+  ]);
+  assert.ok(db.edges[0]?.style.includes("stroke:#f80"));
 });
 
 test("diagram nodes are flat, outlined and framed in quiet lines, beside bright messages", () => {

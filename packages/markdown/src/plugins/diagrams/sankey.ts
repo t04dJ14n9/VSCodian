@@ -7,14 +7,11 @@ export async function defaultSankeyNodeColors(
   colors: readonly string[],
 ): Promise<Record<string, string>> {
   // Apply the same sanitized frontmatter/directives used by the normal render.
-  await mermaid.parse(source);
-  const diagram = await mermaid.mermaidAPI.getDiagramFromText(source);
-  const database = diagram.db as {
-    getGraph(): { nodes: Array<{ id: string }> };
-  };
+  // Mermaid 13 has no `mermaidAPI.getDiagramFromText`; `prepare` returns the
+  // parsed model, whose nodes carry the same normalized CSV ids.
+  const { parse } = await mermaid.prepare(source);
+  const model = parse.model as { nodes: Array<{ id: string }> };
   return Object.fromEntries(
-    database
-      .getGraph()
-      .nodes.map(({ id }, index) => [id, colors[index % colors.length]!]),
+    model.nodes.map(({ id }, index) => [id, colors[index % colors.length]!]),
   );
 }

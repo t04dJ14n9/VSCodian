@@ -13,7 +13,7 @@ async function main() {
   const page = await browser.newPage();
   await servePage(
     page,
-    '<!doctype html><html><head><link rel="stylesheet" href="/dist/webview/editor.css"></head><body><main id="app"></main><script src="/artifacts/fake-host.js"></script></body></html>',
+    '<!doctype html><html><head><meta charset="UTF-8"><link rel="stylesheet" href="/dist/webview/editor.css"></head><body><main id="app"></main><script src="/artifacts/fake-host.js"></script></body></html>',
   );
   const client = await page.context().newCDPSession(page);
   await client.send("Profiler.enable");
