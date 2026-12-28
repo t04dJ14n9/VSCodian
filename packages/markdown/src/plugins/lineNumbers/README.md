@@ -1,14 +1,14 @@
 # Line numbers
 
 Shows a source line-number gutter laid out like VS Code's text editor, so a note
-looks the same in Lumiere and in **Open With > Text Editor**. It is on
+looks the same in VSCodian and in **Open With > Text Editor**. It is on
 by default and follows `editor.lineNumbers` for Markdown files.
 
 ## How it works
 
 The plugin registers its own CodeMirror gutter through Editor. Numbers use the
 note's font family, size, weight and line height (see the editor
-plugin's font settings: `lumiere.markdown.editor.fontSize` and `lineHeight`), VS Code's `editorLineNumber.foreground`
+plugin's font settings: `vscodian.markdown.editor.fontSize` and `lineHeight`), VS Code's `editorLineNumber.foreground`
 colour (`activeForeground` on the caret line), right-aligned in a column at least
 five digits wide, like VS Code's `lineNumbersMinChars`. Each number is centred on
 its text line; heading lines get the heading's padding and line height. The
@@ -22,9 +22,9 @@ rendered block (table, callout, embed, math, diagram) hides several
 source lines. As in Obsidian 1.14.4 (measured: `docs/obsidian-measurements/tables/line-numbers*.mjs`),
 it gets **one** number, that of its first source line, at the top of the block, and the
 hidden lines are not numbered (a three-row table on lines 3-6 shows `3`, then `7`). The
-number of a table is lowered to sit level with its header row. An earlier version stacked
-a number per hidden line beside the block; the stack could not line up with rows of a
-different height and left a gap after the block.
+number of a table is lowered to sit level with its header row. A number per hidden line,
+stacked beside the block, cannot line up with rows of a different height and leaves a gap
+after the block.
 Frontmatter has no gutter labels, including the Properties widget and its
 closing delimiter. The first body line retains its real source line number.
 Catalog rank places line numbers before folding.
@@ -46,7 +46,7 @@ Catalog rank places line numbers before folding.
 ## Services, events and settings
 
 Injects `editor`; provides no service and listens to/emits no kernel events.
-`lumiere.markdown.plugins.lineNumbers.enabled` defaults to true;
+`vscodian.markdown.plugins.lineNumbers.enabled` defaults to true;
 `editor.lineNumbers` (VS Code's setting) picks the style. No commands or
 keybindings.
 

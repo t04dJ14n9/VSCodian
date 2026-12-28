@@ -1,6 +1,6 @@
 import type { Plugin } from "@workshop/core";
 import type {} from "../vault/api";
-import type {} from "../../shared/pdf-link-fragments";
+import { PDF_OPEN_LOCATION_COMMAND } from "../../shared/pdf-link-fragments";
 import type { ActiveEditor, HostSettings } from "../../shared/host";
 import { MARKDOWN_EDITOR } from "../../shared/editor-provider";
 import {
@@ -9,7 +9,11 @@ import {
   ENABLE_EXTRA_CONTEXT,
   EXTRA_CONTEXT_CONTEXT,
   EXTRA_CONTEXT_SETTING,
+  DISABLE_ONLY_PAGE,
+  ENABLE_ONLY_PAGE,
   NEXT_SORT,
+  ONLY_PAGE_CONTEXT,
+  ONLY_PAGE_SETTING,
   OPEN_COMMAND,
   SORT_ALPHABETICAL_CONTEXT,
   SORT_ALPHABETICAL_REVERSE_CONTEXT,
@@ -48,8 +52,8 @@ function activeTarget(editor: ActiveEditor): {
 }
 
 /**
- * The count of notes that link to the target. A note's count shows only
- * beside Lumiere's editor, as the view does, not beside a text editor of it;
+ * The count of links to a note, or of notes that link to a PDF. A note's shows only
+ * beside VSCodian's editor, as the view does, not beside a text editor of it;
  * a PDF has no text editor, so its count shows beside any tab of it.
  */
 function showCount(
@@ -69,8 +73,8 @@ function showCount(
     count === 1 ? t("{0} backlink", count) : t("{0} backlinks", count),
     source.targetKind === "pdf"
       ? t("Notes that link to this PDF")
-      : t("Notes that link to this note"),
-    "lumiere.markdown.backlinks.focus",
+      : t("Links to this note"),
+    "vscodian.markdown.backlinks.focus",
   );
 }
 
@@ -81,15 +85,13 @@ function wireRefresh(
   status: ReturnType<BacklinksCtx["views"]["status"]>,
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const redraw = followingPage(ctx, source, () => {
+    tree.refresh();
+    showCount(ctx, status, source);
+  });
   const refresh = async () => {
     void syncBacklinksSortContext(ctx).catch(() => undefined);
-    void Promise.resolve(
-      ctx.hostCommands.execute(
-        "setContext",
-        EXTRA_CONTEXT_CONTEXT,
-        wantsExtraContext(ctx.settings),
-      ) as unknown,
-    ).catch(() => undefined);
+    setToggleContexts(ctx);
     const { uri, kind } = activeTarget(ctx.activeEditor);
     await source.setTarget(uri, kind);
     tree.setMessage(
@@ -97,8 +99,7 @@ function wireRefresh(
         ? undefined
         : t("Open a note or PDF to see its backlinks."),
     );
-    tree.refresh();
-    showCount(ctx, status, source);
+    redraw();
   };
   const schedule = () => {
     clearTimeout(timer);
@@ -106,10 +107,25 @@ function wireRefresh(
   };
   ctx.effect(() => () => clearTimeout(timer));
   ctx.effect(() => ctx.activeEditor.onNoteChanged(schedule));
+  ctx.effect(() => ctx.settings.onChange(schedule));
   ctx.effect(() => ctx.on("vault/resolved", schedule));
+  // A file deleted or renamed can leave nothing to parse, and so no
+  // `vault/resolved`.
   ctx.effect(() =>
-    ctx.hostCommands.register(OPEN_COMMAND, (uri, offset) =>
-      ctx.vaults.open(String(uri), { offset: Number(offset) }),
+    ctx.on("vault/changed", (_root, change) => {
+      if (change.type !== "modify") {
+        schedule();
+      }
+    }),
+  );
+  ctx.effect(() =>
+    ctx.hostCommands.register(OPEN_COMMAND, (uri, offset, place) =>
+      openRow(
+        ctx,
+        String(uri),
+        offset === undefined ? undefined : Number(offset),
+        place === undefined ? undefined : String(place),
+      ),
     ),
   );
   return { refresh, schedule };
@@ -142,9 +158,6 @@ function wireSortMenus(ctx: BacklinksCtx, schedule: () => void) {
       setSort(NEXT_SORT.byModifiedTimeReverse),
     ),
   );
-  // Do not call settings.onChange — leave-no-trace fakes keep a single
-  // listener for feature enablement. Sort context syncs on refresh /
-  // sort commands instead.
   ctx.effect(() => () => {
     void (async () => {
       for (const key of [
@@ -160,56 +173,98 @@ function wireSortMenus(ctx: BacklinksCtx, schedule: () => void) {
   void syncBacklinksSortContext(ctx).catch(() => undefined);
 }
 
-function seedExtraContext(ctx: BacklinksCtx): void {
-  void Promise.resolve(
-    ctx.hostCommands.execute(
-      "setContext",
-      EXTRA_CONTEXT_CONTEXT,
-      wantsExtraContext(ctx.settings),
-    ) as unknown,
-  ).catch(() => undefined);
-}
+/** The view title's checkable items: each a setting, a context key and two commands. */
+const TOGGLES = [
+  {
+    setting: EXTRA_CONTEXT_SETTING,
+    context: EXTRA_CONTEXT_CONTEXT,
+    enable: ENABLE_EXTRA_CONTEXT,
+    disable: DISABLE_EXTRA_CONTEXT,
+  },
+  {
+    setting: ONLY_PAGE_SETTING,
+    context: ONLY_PAGE_CONTEXT,
+    enable: ENABLE_ONLY_PAGE,
+    disable: DISABLE_ONLY_PAGE,
+  },
+];
 
-function clearExtraContext(ctx: BacklinksCtx): void {
-  try {
-    const done = ctx.hostCommands.execute(
-      "setContext",
-      EXTRA_CONTEXT_CONTEXT,
-      undefined,
-    ) as unknown;
-    if (done && typeof (done as Promise<void>).then === "function") {
-      void Promise.resolve(done).catch(() => undefined);
-    }
-  } catch {
-    // ignore teardown races
+/** Say which items are checked; teardown races are ignored. */
+function setToggleContexts(ctx: BacklinksCtx, isCleared = false): void {
+  for (const { setting, context } of TOGGLES) {
+    const value = isCleared ? undefined : ctx.settings.get(setting, false);
+    void Promise.resolve()
+      .then(() => ctx.hostCommands.execute("setContext", context, value))
+      .catch(() => undefined);
   }
 }
 
-function wireExtraContext(ctx: BacklinksCtx, refresh: () => Promise<void>) {
-  const setExtraContext = async (enabled: boolean) => {
-    await ctx.settings.access.update(EXTRA_CONTEXT_SETTING, enabled);
-    await ctx.hostCommands.execute(
-      "setContext",
-      EXTRA_CONTEXT_CONTEXT,
-      enabled,
-    );
-    await refresh();
+function wireToggles(ctx: BacklinksCtx, refresh: () => Promise<void>) {
+  for (const { setting, context, enable, disable } of TOGGLES) {
+    const set = async (enabled: boolean) => {
+      await ctx.settings.access.update(setting, enabled);
+      await ctx.hostCommands.execute("setContext", context, enabled);
+      await refresh();
+    };
+    ctx.effect(() => ctx.hostCommands.register(enable, () => set(true)));
+    ctx.effect(() => ctx.hostCommands.register(disable, () => set(false)));
+  }
+  setToggleContexts(ctx);
+  ctx.effect(() => () => setToggleContexts(ctx, true));
+}
+
+/**
+ * A selected line. A PDF's opens the note off the PDF, in the group that has it
+ * else beside, then shows the line's place in the PDF. In that order: VS Code
+ * makes the group a note opens into the active one, `preserveFocus` or not, and
+ * the reader, and so this list, stays on the PDF.
+ */
+async function openRow(
+  ctx: BacklinksCtx,
+  uri: string,
+  offset: number | undefined,
+  place: string | undefined,
+): Promise<void> {
+  const at = offset === undefined ? {} : { offset };
+  if (place === undefined) {
+    return ctx.vaults.open(uri, at);
+  }
+  const viewColumn = ctx.activeEditor.column();
+  const other = ctx.activeEditor.otherColumnOf(uri);
+  await ctx.vaults.open(uri, {
+    ...at,
+    preserveFocus: true,
+    ...(other === undefined ? { side: true } : { column: other }),
+  });
+  await ctx.hostCommands.execute(PDF_OPEN_LOCATION_COMMAND, place, undefined, {
+    viewColumn,
+  });
+}
+
+/** `draw`, and again whenever Only This Page has another page to show. */
+function followingPage(
+  ctx: BacklinksCtx,
+  source: BacklinksTree,
+  draw: () => void,
+): () => void {
+  let drawn: number | undefined;
+  const redraw = () => {
+    drawn = source.shownPage;
+    draw();
   };
-  ctx.effect(() =>
-    ctx.hostCommands.register(ENABLE_EXTRA_CONTEXT, () =>
-      setExtraContext(true),
-    ),
+  source.onlyPage = (pdfUri) =>
+    ctx.settings.get(ONLY_PAGE_SETTING, false)
+      ? ctx.pdfReading?.page(pdfUri)
+      : undefined;
+  ctx.effect(
+    () =>
+      ctx.pdfReading?.onChange(() => {
+        if (source.shownPage !== drawn) {
+          redraw();
+        }
+      }) ?? (() => {}),
   );
-  ctx.effect(() =>
-    ctx.hostCommands.register(DISABLE_EXTRA_CONTEXT, () =>
-      setExtraContext(false),
-    ),
-  );
-  // Do not call settings.onChange here — leave-no-trace fakes keep a
-  // single listener for feature enablement. Context syncs on refresh /
-  // enable-disable commands instead.
-  seedExtraContext(ctx);
-  ctx.effect(() => () => clearExtraContext(ctx));
+  return redraw;
 }
 
 /** The Backlinks view and status bar count, following the active note or PDF. */
@@ -217,7 +272,7 @@ export const backlinksHost: Plugin = {
   name: "backlinks",
   inject: {
     required: ["vaults", "hostCommands", "views", "activeEditor", "settings"],
-    optional: ["pdfLinkFragments"],
+    optional: ["pdfLinkFragments", "pdfReading"],
   },
   apply(ctx) {
     const sortOrder = (): BacklinkSortOrder =>
@@ -228,13 +283,17 @@ export const backlinksHost: Plugin = {
       () => wantsExtraContext(ctx.settings),
       ctx.pdfLinkFragments,
     );
-    const tree = ctx.views.tree(VIEW_ID, source, { publishReady: true });
-    const status = ctx.views.status("lumiere.markdown.backlinks", 100);
+    const tree = ctx.views.tree(VIEW_ID, source, {
+      publishReady: true,
+      showCollapseAll: true,
+    });
+    const status = ctx.views.status("vscodian.markdown.backlinks", 100);
+    source.onUnlinkedCounted = () => tree.refresh();
     ctx.effect(() => () => tree.dispose());
     ctx.effect(() => () => status.dispose());
     const { refresh, schedule } = wireRefresh(ctx, source, tree, status);
     wireSortMenus(ctx, schedule);
-    wireExtraContext(ctx, refresh);
+    wireToggles(ctx, refresh);
     void refresh();
   },
 };

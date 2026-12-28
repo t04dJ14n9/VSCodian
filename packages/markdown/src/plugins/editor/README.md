@@ -18,41 +18,94 @@ compartment. Persistence captures source identity and feature-owned contribution
 transfers flush first and reject a moving document version. A checkpoint
 150 ms after the last caret move, edit, fold or scroll (and at once on
 pagehide) saves the view with its geometric anchors, so no keypress captures
-or measures it. Settings update a
+or measures it. A position restored from it, or carried over with the view, is
+not a placed caret, so nothing is revealed there until the reader places one
+(`restoredSelection`, `webview/ui/editor-focus.ts`); Back and Forward do place
+it, and so does a caret taken over from a text editor (Cursor's Edit mirror marks
+the one it hands back `isCarried`). Settings update a
 separate compartment so user state survives reconfiguration.
-Text-selection edge scrolling uses `lumiere.markdown.editor.dragScrollSpeed`,
+Text-selection edge scrolling uses `vscodian.markdown.editor.dragScrollSpeed`,
 a multiplier from 1 to 10 (default 4; 1 restores CodeMirror's original speed).
 A selection-style observer starts the shared `EdgeScroll` helper with only
 the additional velocity; CodeMirror's own timer continues extending the
 selection, preserving word/line drags, Shift/Mod selections and atomic ranges.
 The helper reads the current setting on every frame, in either editing mode,
 and releases its listeners and frames when the gesture or view ends.
-Tab and Shift+Tab never leave the note, as in Obsidian: on a list item they
-indent or outdent the item with its nested lines (renumbering the ordered
-lists it leaves and joins; an item that starts a new level counts from 1),
-and otherwise they indent or outdent the lines the selection touches, even
-with the caret mid-line. Inside code (between a fence's lines, or indented)
-and frontmatter a line is text, so `# comment` or `---` there indents like
-any other line, and Backspace does not unwrap a `- ` or `> `. Home (Cmd+Left on macOS), with Shift to select, goes
-first to the start of a list item's, task's or quote's text, then to the line
-start (`line-start.ts`).
-Ctrl/Cmd+F opens an in-note find bar at the top right, like Obsidian's (capture-phase ownership so Vim cannot treat it as page-forward, BH-023; Ctrl/Cmd+H opens Replace the same way, BH-025): it
-shows "N / M" for the selected match (counting stops at 1000; a caret move
-looks the match up among those found, and an edit to the note is searched
-again 150 ms after typing pauses), typing extends
-the query at the caret even when the current query already has matches
-(CodeMirror's findNext would otherwise select-all the field), Enter and
-Shift+Enter (or F3, Ctrl/Cmd+G) move between matches, Aa toggles case,
+Alt-click adds a caret, and a Shift+Alt drag or a middle-button drag selects a
+column, as in Obsidian (`multiple-carets.ts`). On Linux the middle button pastes
+the selection clipboard instead, and only Shift+Alt selects a column.
+Tab and Shift+Tab never leave the note. They follow Obsidian 1.16.2 (read
+there), and the cursor's line decides what they do. On plain quote text, a
+callout's title included, Tab
+puts every selected quote line one level deeper (` >` after its last marker),
+and Shift+Tab, two levels deep or more, takes the last marker off every
+selected line that has two; on a one-level quote line Shift+Tab changes nothing
+but extra white space around the marker. Otherwise, while Smart lists is on,
+every caret's or selected list item moves one step with everything nested in
+it, each line once, and the ordered lists it leaves and joins are numbered
+again (an item that starts a new level counts from 1). An item's level is one
+per tab or four spaces after the quote marks, so one indented by less is beside
+the item above it, not in it. Tab leaves an item with no sibling above it in
+its list, and a selection whose first item has none; sub-items below a
+selection stay unless folded. Shift+Tab takes a step from each line by itself
+and leaves a top-level item. Other lines move alone, Tab's step going after
+the quote marks. With Smart lists off each selected line moves
+alone and no list is renumbered. Inside code (between a fence's lines, or
+indented) and frontmatter a
+line is text, so `# comment` or `---` there indents like any other line.
+Backspace removes one character (or an empty auto-pair, or one indent step in
+leading white space) with no list, quote or heading rule, as in Obsidian
+1.16.2. Home (Cmd+Left on macOS), with Shift to select, goes first to the start
+of a list item's, task's or quote's text, then to the line start
+(`line-start.ts`).
+Ctrl/Cmd+F opens an in-note find bar at the top right, like Obsidian's
+(capture-phase ownership so Vim cannot treat it as page-forward, BH-023;
+Ctrl/Cmd+H opens Replace the same way, BH-025). It searches the Markdown
+source for the typed text as it stands (no patterns), ignoring case and, as
+Obsidian 1.16.2 does (read in 1.16.2), accents:
+- an accented Latin or Greek letter, or `ё`, is its plain letter, and so is
+  `ø`, `ł`, `đ`, `ð`, `ħ` or `ı`; final sigma and Greek symbol forms are their
+  letters;
+- `ß`, `æ`, `œ` and `þ` are `ss`, `ae`, `oe` and `th`, and match only as a
+  whole (`ss` finds `ß`, `s` does not);
+- combining accents after a letter belong to the match, so Replace takes them;
+- other scripts compare as written (`か` does not find `が`), except that kana
+  and Hangul stored decomposed match their precomposed forms.
+
+**Aa** makes case count and leaves accents ignored (Obsidian's bar has no such
+button). Typing finds the first match from the caret, not from the previous
+match; Enter and Shift+Enter (or F3, Ctrl/Cmd+G) move between matches,
+wrapping, and the field keeps its caret. Alt+Enter or the ≡ button (Find all)
+highlights every match until the next step, scrolls to the first and leaves the
+current one as it is. As in Obsidian 1.16, otherwise only the current match is
+highlighted, with an accent outline, and the selection stays where it was while
+the bar is open: a highlighted match shows its source in Live Preview, and the
+one scrolled to opens a fold that hides it. A click in the note takes the
+highlights off, and an edit inside the current match does too, one just before
+or after it does not; after a click the next step still goes on from that
+match. The counter reads `current / total` over matches that do not overlap,
+stopping at 9999 (a step looks the match up among those found, and an edit to
+the note is searched again 150 ms after typing pauses); Shift+Enter walks those
+same matches. The field is empty when the bar opens. A selection goes into it
+then, or on Ctrl/Cmd+F again after a new one, without its line breaks, and the
+match after it becomes current.
 Ctrl/Cmd+H (on macOS, where Cmd+H hides the application, Cmd+Option+F,
-Obsidian's and VS Code's key there) or the ⇄ button shows the replace row (Enter replaces one,
-Ctrl/Cmd+Enter or Replace all replaces all), and Escape closes it.
-The note has its own size, `lumiere.markdown.editor.fontSize` (8 to 48, default
+Obsidian's and VS Code's key there) or the ⇄ button shows the replace row:
+Enter replaces the current match and moves to the next (with an empty field it
+only moves; the button deletes), Ctrl/Cmd+Enter or Replace all replaces all in
+one undo step, the Properties' matches included, and then steps on; Shift+Enter
+and Alt+Enter do there what they do in the find field. Escape in the bar closes
+it, selecting the current match; with the bar closed, F3 and Ctrl/Cmd+G repeat
+the last search from the caret and select each match they go to.
+A rendered table or Properties is not redrawn for a match inside it, so such a
+match is counted, scrolled to and replaced but shows no outline.
+The note has its own size, `vscodian.markdown.editor.fontSize` (8 to 48, default
 16: Obsidian 1.14.4's body size, measured in
 `docs/obsidian-measurements/font-size.mjs`), and its own line height,
-`lumiere.markdown.editor.lineHeight` (a multiple of the size, 1 to 3, default
+`vscodian.markdown.editor.lineHeight` (a multiple of the size, 1 to 3, default
 1.5: Obsidian's 24px at 16px). They replace `editor.fontSize` and
 `editor.lineHeight` for notes, which have no effect on them. Nor is
-`editor.mouseWheelZoom` read: Lumiere adds no Ctrl/Cmd+scroll zoom, so use
+`editor.mouseWheelZoom` read: VSCodian adds no Ctrl/Cmd+scroll zoom, so use
 **Set Note Font Size** (DESIGN §15.3). The line height is
 a unitless ratio, so every line scales with the size; headings keep Obsidian's
 own ratios (1.2, 1.2, 1.3, 1.4, 1.5 and 1.5). Headings are 1.618, 1.462, 1.318,
@@ -87,10 +140,10 @@ editor and VSCodeVim (`docs/vim-caret.md`). As in Obsidian, a caret is as tall
 as the character's font box and centred in its row (2.5 px in from a 24 px
 row's edges), so it sits inside the selection tint, which fills the row's
 whole line-height box; with Vim off the native caret always follows this. The
-Vim plugin's `lumiere.markdown.vim.caretStyle: vscodevim` keeps VS Code's
+Vim plugin's `vscodian.markdown.vim.caretStyle: vscodevim` keeps VS Code's
 carets instead: they fill the whole line box, and the tint leaves the character
 under Vim's visual block to it. A modal source that names no `profile` keeps
-those VSCodeVim shapes; only Lumiere's own Vim-off source asks for Obsidian's.
+those VSCodeVim shapes; only VSCodian's own Vim-off source asks for Obsidian's.
 
 The page's first HTML carries the note's first screen (`snapshot.ts`), so its
 text is painted before the editor's script has loaded, as in Obsidian. The host
@@ -114,7 +167,7 @@ nothing waits for the fade; the swap moves nothing (`test/browser/first-paint-sn
 compares every line). The host builds it before a vault's own settings are
 known, so the snapshot carries a layout key (`snapshot-layout.ts`) and the
 editor drops it at once when its own settings, a search match or a saved view
-say the note will not look as drawn. `lumiere.markdown.editor.firstPaintSnapshot`
+say the note will not look as drawn. `vscodian.markdown.editor.firstPaintSnapshot`
 (default on) turns it off; Source mode, a centred page, right-to-left text, an
 inline title and notes without the line-number, change-bar and fold gutters
 never get one. Without a snapshot (a restored view, a search match, Source
@@ -135,6 +188,7 @@ arrive before the editor's own listener are kept and replayed by
 
 ## Files
 
+- `multiple-carets.ts` / `multiple-carets.test.ts`: the presses that add a caret or select a column.
 - `selection.ts`: host-held frozen selection snapshots, source coordinates and stale validation.
 - `note-link.ts`: the host-only Copy Link for Notes command (clipboard only; it asks to save as Copy Link for Agents does); its text comes from `shared/note-link.ts`.
 
@@ -143,6 +197,7 @@ arrive before the editor's own listener are kept and replayed by
 - `caret.ts`: pure mode/settings mapping to caret dimensions and CSS variables.
 - `caret-settings.ts`: validated native cursor fields and manifest keys.
 - `caret-view.ts`: persistent caret DOM, modal sources and their cleanup.
+- `caret-scroll.ts` keeps up to three lines around the moving caret and leaves room for pinned headings.
 - `caret-geometry.ts`: character/glyph/font measurements relative to the scroller; the caret is the character's font box inside its row (`vscodevim`: the whole row, the line box).
 - `caret.css`: theme colours, cursor shapes, blinking and movement transitions.
 - `caret.test.ts`: native and modal cursor mapping units.
@@ -162,8 +217,8 @@ arrive before the editor's own listener are kept and replayed by
 - `host.ts`: panel registry, editor service and active-context registrations.
 - `panel.ts`: per-panel context, session connection and RPC lifetimes.
 - `logging.ts`: webview log forwarding over RPC and its host-side receiver.
-- `associations.ts`: **Use Lumiere for Markdown in This Workspace**.
-- `toggle-text-editor.ts`: **Toggle Text Editor** (Ctrl/Cmd+E) between Lumiere
+- `associations.ts`: **Use VSCodian for Markdown in This Workspace**.
+- `toggle-text-editor.ts`: **Toggle Text Editor** (Ctrl/Cmd+E) between VSCodian
   and the host default text editor. Capture-phase Mod+E ownership (BH-003) lives
   in `commands/toggle-text-editor-keys.ts`.
 - `webview-html.ts`: CSP, scripts and native webview HTML, with
@@ -180,9 +235,17 @@ arrive before the editor's own listener are kept and replayed by
   `snapshot-layout.ts` also says which gutter columns the settings give
   (`settledGutters`), for the opening's reserve.
 - `indentation.ts`: Tab and Shift+Tab commands (capture-phase for Vim NORMAL, BH-040).
+- `indent-lines.ts`: moving list items and other lines, for every caret.
+- `quote-indent.ts`: quote levels, and what Shift+Tab takes from other lines.
+- `item-lines.ts`: the lines a list item takes with it when it moves.
 - `literal-lines.ts`: whether the caret's line is code or frontmatter text, where
   the Markdown indentation rules do not apply; `literal-lines.test.ts` covers it.
-- `find.ts`, `find-panel.ts`, `find-caret.ts`, `find-count.ts`, `find.css`: in-note find and replace.
+- `find.ts`, `find-panel.ts`, `find.css`: the in-note find and replace bar, its
+  keys and highlights. Its state and matching are `shared/note-find.ts` and
+  `shared/find-text.ts`, which Live Preview reads too.
+- `find-commands.ts`: stepping, Find all, replacing and closing.
+- `find-count.ts`: the `current / total` counter.
+- `find-accents.test.ts`: what Find takes as equal.
 - `find-keys.ts`: capture-phase Ctrl/Cmd+F Find and Ctrl/Cmd+H (macOS also Cmd+Option+F) Replace (BH-023 / BH-025).
 - `find-keys.test.ts`: Mod+F/H mapping, native-field skip, and Vim INSERT's Ctrl+H-only backspace exception.
 - `select-all.ts`: stops VS Code's own Select All from undoing the
@@ -192,15 +255,16 @@ arrive before the editor's own listener are kept and replayed by
   which CodeMirror never sees; otherwise they act on CodeMirror's selection.
   `copy-selection.test.ts` covers the choice.
 - `focus-report.ts`: reports the webview's focus for
-  `lumiere.markdown.editorFocus`, which every note keybinding requires.
+  `vscodian.markdown.editorFocus`, which every note keybinding requires.
 - `menu-context.ts`: gives the native context menu the selection as it is
   when the menu opens, so a macOS secondary click that selects a word shows
   the selection items, and whether it starts on a heading line
-  (`lumiere.markdown.selectionOnHeading`, for Rename Heading…).
+  (`vscodian.markdown.selectionOnHeading`, for Rename Heading…).
 - `webview.ts`: view creation and named service/settings/RPC registrations.
 - `service.ts`: shared editor facade with caller-bound extension ownership.
 - `extensions.ts`: deterministic ordered extension registry.
 - `settings.ts`: CodeMirror editor settings, indentation and font presentation.
+- `right-to-left.ts`: with right-to-left on, code block lines (marked for the stylesheet, in Source mode too) and inline code stay left to right, and lines are measured each in its own direction.
 - `drag-scroll.ts`: configurable extra scroll motion for CodeMirror selection drags.
 - `drag-scroll.test.ts`: speed/schema validation, settings reconfiguration, gesture cleanup, the zone ramp and leaving the webview past an edge.
 - `clipboard.ts`: validated clipboard RPC client.
@@ -226,32 +290,32 @@ Host injects the host services `hostDocuments`, `hostCommands`, `clipboard`, `di
 pending saved-position restore), calls `editor/projectSelection`, and emits
 `editor/clearProjection` and `editor/modeRestored`. Selection and focus changes notify the
 host through the editor channel; the host keeps the
-`lumiere.markdown.hasSelection` and `lumiere.markdown.editorFocus` context
+`vscodian.markdown.hasSelection` and `vscodian.markdown.editorFocus` context
 keys for the active panel. Core settings include `editor.useTabs` (true),
 `editor.tabSize` (4, integer 1–16), `editor.dragScrollSpeed` (4, number 1–10)
 and `editor.autosave` (true; read by the document plugin), under
-`lumiere.markdown`.
+`vscodian.markdown`.
 
 Each panel kernel logs through the window's logger, tagged with the panel ID,
-to the **Lumiere** output channel. The webview forwards its logs over
+to the **VSCodian** output channel. The webview forwards its logs over
 the editor channel (`log`) at warn and above, and at debug too while
-`lumiere.markdown.debug.logging` (default false) is on; the host re-checks that
+`vscodian.markdown.debug.logging` (default false) is on; the host re-checks that
 setting before writing a forwarded debug line.
 
-Lumiere is the default editor for Markdown (DESIGN §25.2), so notes open in
+VSCodian is the default editor for Markdown (DESIGN §25.2), so notes open in
 it unless `workbench.editorAssociations` says `"*.md": "default"`, which keeps
-VS Code's text editor and is never overridden. **Use Lumiere for Markdown in
+VS Code's text editor and is never overridden. **Use VSCodian for Markdown in
 This Workspace** writes `*.md` and `*.markdown` into the workspace's
 associations, keeping its other entries: a workspace that should open notes
-in Lumiere although the user settings keep text.
+in VSCodian although the user settings keep text.
 
-The first time Lumiere starts in a workspace (`lumiere.markdown.firstActivationReopened`
-in workspace state), notes already open in the text editor move into it in
-place: a Codespace or a restored window may open one before Lumiere has
+The first time VSCodian starts in a workspace (`vscodian.markdown.firstActivationReopened`
+in workspace state), the note in front, if open in the text editor, moves into
+it in place: a Codespace or a restored window may open one before VSCodian has
 installed or started, and reclaim only judges tab changes after activation.
 Only clean text tabs of Markdown files on disk that no association keeps as
-text and nobody opened as text on purpose move; the active one stays in front
-(`src/host/first-activation-policy.ts`). Later, a text tab is the reader's
+text and nobody opened as text on purpose move, and none with
+`editor.reclaimTextEditor` off (`src/host/first-activation-policy.ts`). Later, a text tab is the reader's
 choice and stays.
 
 `editor.reclaimTextEditor` (`auto`/`on`/`off`, auto meaning on in Cursor
@@ -260,25 +324,33 @@ here that a tool opens in a new text tab (a chat link, a review card), or that
 switches into Cursor's own Markdown editor, is warmed and reopened in this
 editor. In-place workbench→text (Claude `showTextDocument`) is opt-in via
 `editor.reclaimInPlaceTextEditor` (boolean, default `false`); when on, and
-reclaim is enabled, those opens — and other→text — are reclaimed too. Clean
-text tabs are closed; dirty text tabs keep their native document and undo.
+reclaim is enabled, those opens — and other→text — are reclaimed too. The line
+a chat link names is followed: Claude selects it only after the note is shown,
+when its tab may already be VSCodian's, so the transfer reads it from the text
+editor it took the note from, and within 10 seconds of an earlier transfer waits
+up to 250 ms for it, then looks once more at the text editor, which may have
+been restored with the line already selected, before the note stays as text. A
+range taller than the window shows its first line, and a line inside a table is
+shown again once the table is drawn. Clean
+text tabs are closed while the note's VSCodian tab is there (a second link can
+have taken its place); dirty text tabs keep their native document and undo.
 Explicit native choice (Open as Text, Toggle Text Editor, Reopen With…
 when it sets bypass / readerText, Cursor Edit/Chat handoff) is kept there
 until its last text tab closes; the kept notes are saved in workspace state,
 so a reload keeps them too. With the in-place option on, a first Reopen With
 Text without bypass may reclaim (Open as Text / Toggle remain the supported
 stay-native paths).
-**Toggle Text Editor** (Ctrl/Cmd+E) switches the active note between Lumiere
+**Toggle Text Editor** (Ctrl/Cmd+E) switches the active note between VSCodian
 and the host's default text editor via `vscode.openWith` (`default` ↔
-`lumiere.markdown.editor`). Opening as text sets the reclaim bypass, and the
+`vscodian.markdown.editor`). Opening as text sets the reclaim bypass, and the
 text tab it opens is then kept as the reader's. After `openWith`, the previous
 view's tab for the same URI is closed in the active group (clean tabs only),
-so the toggle leaves one tab rather than Lumiere + Text Editor side by side
+so the toggle leaves one tab rather than VSCodian + Text Editor side by side
 (BH-011 / BH-003). This is **not** Obsidian's Ctrl/Cmd+E (Live Preview ↔
 Source). In VS Code and Cursor the unbound **Toggle Live Preview/Source
 Mode** command runs this toggle too, so Source mode there is the host's text
-editor; a note already in Lumiere's Source mode goes back to Live Preview,
-and hosts without a text editor keep Lumiere's Source mode. Selection and
+editor; a note already in VSCodian's Source mode goes back to Live Preview.
+Selection and
 caret are not restored across the switch (`vscode.openWith` carries no
 range). In a text editor the key is bound only where the toggle acts, a `.md`
 file's own editor: a diff editor, an untitled buffer or a notebook cell keeps
@@ -297,7 +369,7 @@ the initial selection even while `openWith` is in flight. Delivery waits for tha
 link-navigation readiness and uses its existing focus, centered scroll and
 caret path. A newer navigation or provider disposal cancels pending delivery;
 Cursor Edit handoff leases and explicit text bypasses suppress the bridge.
-A direct custom-editor open (the `*.md` association is Lumiere itself) has no text
+A direct custom-editor open (the `*.md` association is VSCodian itself) has no text
 tab to transfer from. VS Code 1.144 still calls `resolveCustomTextEditorNavigation`
 for a Search result about 100 ms after `resolveCustomTextEditor`, and its
 `revealRange` reaches the panel through the same reveal path (`navigation.revealPanel`,
@@ -316,14 +388,13 @@ custom-editor handoff assertion before `resolveCustomTextEditor` runs.
 
 ## Limits and differences from Obsidian
 
-Ctrl/Cmd+E toggles Lumiere ↔ the host text editor, not Live Preview ↔ Source
+Ctrl/Cmd+E toggles VSCodian ↔ the host text editor, not Live Preview ↔ Source
 (an intentional diverge from Obsidian for host integration). Caret and
 selection are not preserved across that switch.
 
 VS Code owns text, saving and undo. The core editor cannot be disabled. Feature
 state belongs to its contributing plugin; inactive/unknown contribution keys
-are retained. Legacy top-level `folded`/`folds` fields remain readable compatibility
-inputs. Structured clipboard and HTML conversion are owned by their features.
+are retained. Structured clipboard and HTML conversion are owned by their features.
 The drag-scroll multiplier covers mouse text selection in the main note editor;
 table selection/handles and property reordering retain their existing speed.
 The speed curve follows CodeMirror 6's 6 px trigger zone and accelerates further
@@ -364,7 +435,7 @@ its entries and revokes retained service handles. There are no default shortcuts
 Host provides `editorActions`; webview listens to `editor/selectionMenu` and the
 action-registry notifications. Callbacks remain in the extension host.
 
-The note's keybindings need `lumiere.markdown.editorFocus`, which the
+The note's keybindings need `vscodian.markdown.editorFocus`, which the
 webview reports through the extension host: a key pressed within a few
 milliseconds of focusing the note can still reach VS Code's own binding.
 

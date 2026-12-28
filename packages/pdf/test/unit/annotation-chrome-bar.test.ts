@@ -8,11 +8,11 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** What is left of the annotation commands in the palette: no mode, no pickers. */
 const PALETTE_COMMANDS = [
-  "lumiere.pdf.highlightSelection",
-  "lumiere.pdf.underlineSelection",
-  "lumiere.pdf.annotationUndo",
-  "lumiere.pdf.annotationRedo",
-  "lumiere.pdf.annotationRetrySave",
+  "vscodian.pdf.highlightSelection",
+  "vscodian.pdf.underlineSelection",
+  "vscodian.pdf.annotationUndo",
+  "vscodian.pdf.annotationRedo",
+  "vscodian.pdf.annotationRetrySave",
 ] as const;
 
 function source(relativePath: string): string {
@@ -30,20 +30,14 @@ test("the viewer does not mount an in-viewer annotation bar", () => {
   );
 });
 
-test("the slim bar does not mount an Annotate control", () => {
-  const toolbar = source("src/webview/toolbar.tsx");
-  assert.doesNotMatch(toolbar, /AnnotationToolkit/);
-  assert.doesNotMatch(toolbar, /label="Annotate"/);
-});
-
 test("styles do not reserve a row or strip for an in-viewer annotation bar", () => {
   const base = source("src/webview/styles/base.css");
-  const toolbar = source("src/webview/styles/toolbar.css");
-  assert.doesNotMatch(base, /tool-annotate:not\(\.toolbar-slim\)/);
+  const bar = source("src/webview/styles/search-bar.css");
+  assert.doesNotMatch(base, /tool-annotate/);
   assert.doesNotMatch(base, /annotation-chrome-bar/);
-  assert.doesNotMatch(toolbar, /annotation-chrome-bar/);
-  assert.doesNotMatch(toolbar, /annotation-toolkit/);
-  assert.doesNotMatch(toolbar, /\.color-chip/);
+  assert.doesNotMatch(bar, /annotation-chrome-bar/);
+  assert.doesNotMatch(bar, /annotation-toolkit/);
+  assert.doesNotMatch(bar, /\.color-chip/);
 });
 
 test("annotations have no status bar entry; the palette and a shortcut mark selected text", () => {
@@ -78,9 +72,9 @@ test("annotations have no status bar entry; the palette and a shortcut mark sele
       .map((entry) => [entry.command, [entry.key, entry.mac]]),
   );
   assert.deepEqual(keys, {
-    "lumiere.pdf.highlightSelection": ["ctrl+alt+h", "ctrl+cmd+h"],
-    "lumiere.pdf.underlineSelection": ["ctrl+alt+u", "ctrl+cmd+u"],
-    "lumiere.pdf.strikeoutSelection": ["ctrl+alt+s", "ctrl+cmd+s"],
+    "vscodian.pdf.highlightSelection": ["ctrl+alt+h", "ctrl+cmd+h"],
+    "vscodian.pdf.underlineSelection": ["ctrl+alt+u", "ctrl+cmd+u"],
+    "vscodian.pdf.strikeoutSelection": ["ctrl+alt+s", "ctrl+cmd+s"],
   });
   assert.equal(
     contributes.keybindings.some(
@@ -92,7 +86,7 @@ test("annotations have no status bar entry; the palette and a shortcut mark sele
     contributes.keybindings.some(
       (entry) =>
         (entry.key === "ctrl+z" || entry.mac === "cmd+z") &&
-        entry.command.startsWith("lumiere.pdf.annotation"),
+        entry.command.startsWith("vscodian.pdf.annotation"),
     ),
     false,
   );

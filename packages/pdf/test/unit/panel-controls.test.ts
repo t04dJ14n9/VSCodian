@@ -84,7 +84,7 @@ test("only the controls' own ids are accepted: no command id, no inherited name,
     "__proto__",
     "toString",
     "hasOwnProperty",
-    "lumiere.pdf.find",
+    "vscodian.pdf.find",
     "workbench.action.files.save",
     "Find",
     "find ",
@@ -234,7 +234,6 @@ test("every control has a name, and only the icon-only ones have no text", () =>
 
 test("the strip is shown while the side panel is open and the controls are not turned off", () => {
   assert.equal(showsPanelControls(true, "chrome"), true);
-  assert.equal(showsPanelControls(true, "slim"), true);
   assert.equal(showsPanelControls(true, "none"), false);
   assert.equal(showsPanelControls(false, "chrome"), false);
   assert.equal(showsPanelControls(false, "none"), false);

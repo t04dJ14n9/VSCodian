@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "./fixture";
+import { configureL10n } from "@workshop/l10n";
 import { pluginStatusItems } from "../../../src/host/api/management";
 import type {
   PluginDescriptor,
@@ -68,14 +69,14 @@ test("plugin status lists problems first, says what a plugin waits for, and link
   assert.deepEqual(
     items.map((item) => item.value),
     [
-      { id: "acme.badges", setting: "lumiere.markdown.plugins.external" },
-      { id: "tables", setting: "lumiere.markdown.plugins.tables.enabled" },
+      { id: "acme.badges", setting: "vscodian.markdown.plugins.external" },
+      { id: "tables", setting: "vscodian.markdown.plugins.tables.enabled" },
       { id: "editor" },
       {
         id: "backlinks",
-        setting: "lumiere.markdown.plugins.backlinks.enabled",
+        setting: "vscodian.markdown.plugins.backlinks.enabled",
       },
-      { id: "vim", setting: "lumiere.markdown.plugins.vim.enabled" },
+      { id: "vim", setting: "vscodian.markdown.plugins.vim.enabled" },
     ],
   );
 });
@@ -124,7 +125,7 @@ test("Show Plugin Status picks from the active editor's states and opens the cho
   );
   assert.deepEqual(
     opened.map(([resource, setting]) => [String(resource), setting]),
-    [[f.panel.document.uri, "lumiere.markdown.plugins.tags.enabled"]],
+    [[f.panel.document.uri, "vscodian.markdown.plugins.tags.enabled"]],
   );
   await f.dispose();
 });
@@ -143,5 +144,25 @@ test("management and association commands work in every preset", async () => {
     );
     assert.ok(menu, command);
     assert.equal("when" in menu, false, command);
+  }
+});
+
+test("plugin status shows each plugin's title and description in the display language", () => {
+  configureL10n({ Tables: "表格", "Edit tables.": "编辑表格。" }, "zh-cn");
+  try {
+    const [item] = pluginStatusItems(
+      [
+        {
+          ...descriptor("tables", "feature"),
+          title: "Tables",
+          description: "Edit tables.",
+        },
+      ],
+      [state("tables", "active")],
+    );
+    assert.equal(item!.label, "$(pass) 表格");
+    assert.equal(item!.detail, "编辑表格。");
+  } finally {
+    configureL10n(undefined);
   }
 });

@@ -1,4 +1,4 @@
-# Lumiere architecture
+# VSCodian architecture
 
 How `main` is built, for someone who is about to change it. One read should
 leave you able to find where a feature lives, what it may talk to, and which
@@ -8,9 +8,8 @@ Obsidian, read the [README](../README.md) and
 first.
 
 Written on 2026-11-22 against `main` at 0.1.22. Update it when the structure it
-describes changes. `main` is the VS Code and Cursor extension only; the other
-hosts (the desktop app, the web app, the iPad app, DeepSeek Harness) are frozen
-on the `hosts-snapshot-2026-11-21` branch ([HOSTS_PLAN.md](HOSTS_PLAN.md)).
+describes changes. `main` is the VS Code and Cursor extension only; the hosts
+outside VS Code are frozen on the branch `hosts-snapshot-2026-11-21`.
 
 Deeper documents, by topic:
 
@@ -26,13 +25,13 @@ Deeper documents, by topic:
 
 ## 1. The system in one picture
 
-One extension, "Lumiere: Obsidian-style Rich Markdown and PDF Reader",
+One extension, "VSCodian — Obsidian-style Markdown Editor & PDF Reader",
 contains two products that share one plugin tree:
 
-- **Lumiere** is the Markdown editor: a VS Code custom editor
-  (`lumiere.markdown.editor`) that shows each note in a CodeMirror 6 webview
+- **VSCodian** is the Markdown editor: a VS Code custom editor
+  (`vscodian.markdown.editor`) that shows each note in a CodeMirror 6 webview
   with Obsidian-style Live Preview.
-- **Lumiere PDF** is a PDF reader: a custom editor (`lumiere.pdf.viewer`) whose
+- **VSCodian PDF** is a PDF reader: a custom editor (`vscodian.pdf.viewer`) whose
   webview is a React application on EmbedPDF 3 (PDFium compiled to
   WebAssembly).
 
@@ -84,8 +83,8 @@ src/extension.ts       composition root: one plugin tree for both products
 packages/core          the plugin core (on Cordis). Pure.
 packages/agents        what both products hand to agents. Pure.
 packages/scroll        how both products read a wheel gesture (axis locking). Pure.
-packages/markdown      Lumiere: plugins, webview, workers, VS Code adapters
-packages/pdf           Lumiere PDF: extension plugins, portable host code, React webview
+packages/markdown      VSCodian: plugins, webview, workers, VS Code adapters
+packages/pdf           VSCodian PDF: extension plugins, portable host code, React webview
 test/vscode            end-to-end tests in a real VS Code or Cursor
 scripts/               build, generated contributions, third-party notices
 ```
@@ -127,8 +126,7 @@ use Cordis's `isolate` or `intercept`.
 - **Service.** A plain value published with `ctx.provide(name, value)`, typed by
   declaration merging on `Services`. A plugin may read only what it injects and
   publish only what it declares; anything else throws. So the dependency graph
-  is a property of the definitions: `plugins/plugin-graph.ts` builds it without
-  running anything.
+  is a property of the definitions.
 - **Fiber.** One started plugin. It starts when every required service exists,
   restarts when one is replaced or an optional one comes or goes, and stops
   only after the plugins that depend on its services have stopped.
@@ -173,29 +171,30 @@ Git diff editor, the graph and the like; nearly all have no editor half).
 
 **Where a plugin is registered.** The catalog is `plugins/catalog.ts` (which
 manifests exist), `plugins/plugin-order.ts` (precedence: CodeMirror extension
-order, event rank and the order in Settings, not dependencies) and the barrels
-`plugins/host.ts` and `plugins/webview.ts`. A feature with an editor half also
-needs a loader in `webview/features.ts` (each is a dynamic `import()`, so
-Mermaid, MathJax or Vim load only when the feature is on), and a window or
-panel host half is started from `host/bootstrap.ts` or `host/features.ts`.
+order, event rank and the order in Settings, not dependencies) and the barrel
+`plugins/host.ts`. A feature with an editor half needs a loader in
+`webview/features.ts` (each is a dynamic `import()`, so Mermaid, MathJax or
+Vim load only when the feature is on; the core halves are imported by
+`webview/bootstrap.ts`), and a window or panel host half is started from
+`host/bootstrap.ts` or `host/features.ts`.
 Tests check that every catalog plugin appears exactly once in the order list.
 
 **Generated contributions.** `package.json`'s `contributes` (commands,
 keybindings, menus, views and the configuration, including each plugin's
-`lumiere.markdown.plugins.<id>.enabled`) is generated from the manifests by
-`pnpm contributions`, and `pnpm check` fails when it is stale. Lumiere PDF's
+`vscodian.markdown.plugins.<id>.enabled`) is generated from the manifests by
+`pnpm contributions`, and `pnpm check` fails when it is stale. VSCodian PDF's
 contributions are written by hand in `packages/pdf/contributes.json` and merged
-in. Each product owns its settings prefix, `lumiere.markdown.` or
-`lumiere.pdf.`.
+in. Each product owns its settings prefix, `vscodian.markdown.` or
+`vscodian.pdf.`.
 
 **Switching a plugin off.** A plugin's id is both the user's unit of control
 and the unit of fault isolation. `PluginSwitch` starts and stops each half as
 the setting changes; a plugin that throws is stopped and reported (**Show
-Plugin Status**), and the others carry on. `lumiere.markdown.preset` chooses
+Plugin Status**), and the others carry on. `vscodian.markdown.preset` chooses
 `obsidian` (the default) or `minimal`, which loads only the core plugins and
 opens notes in Source mode.
 
-**Lumiere PDF's plugins** (`packages/pdf/src/extension/plugins/<id>/`, listed
+**VSCodian PDF's plugins** (`packages/pdf/src/extension/plugins/<id>/`, listed
 in `catalog.ts`) use the same core but are simpler: a `plugin.ts` and a manifest
 each, and most inject the `pdfPanels` service that the `pdf` plugin provides.
 There are 13: `pdf`, `pdfBacklinks`, `pdfAnnotations`, `pdfHistory`,
@@ -211,14 +210,14 @@ themselves; the code that creates a tree hands them over.
 ```text
 Root (src/extension.ts, createRoot)
 │  provides: extensionContext, outputChannel, noteSelections, pdfOutlines, pdfVaults,
-│            pdfLinkFragments
+│            pdfLinkFragments, pdfNoteOpener
 │
 ├─ PDF plugins (startPdf in packages/pdf)
 │
 └─ Markdown (startMarkdown -> host/bootstrap.ts)
    ├─ host services (the VS Code adapters, section 6), vaults, documents
    ├─ core host plugins: editor host, dialect, commands, livePreview, markers, ...
-   ├─ window features (Lumiere side bar views, quick switcher, link updates, graph, ...);
+   ├─ window features (VSCodian side bar views, quick switcher, link updates, graph, ...);
    │     15 of them wait for the first editor's `editor/ready`
    │     (emitted when its webview reports `initialized`); Backlinks also
    │     starts when a PDF is in front, which opens no such editor
@@ -243,7 +242,7 @@ Points that matter when changing code:
   `plugins/editor/host.ts` re-provides `vaults` and `pdfOutlines`, and
   `configure` in `host/bootstrap.ts` re-provides the host services. A new root
   service that panel plugins need must be handed over there, and added to
-  `ROOT_SERVICES` in `plugins/plugin-graph.ts`.
+  `ROOT_SERVICES` in `test/unit/plugins/declarations.test.ts`.
 - **Critical and deferred.** Panel hosts that must answer before the first paint
   start with the panel; the ones that only answer later requests start once the
   answer to the webview's `ready` is built (`editor/session-ready`), so they
@@ -305,15 +304,15 @@ a file.
 - Undo and redo are VS Code's: the webview forwards the commands, the host runs
   them on the document, and the result comes back as an ordinary change. A
   panel keeps no second undo stack.
-- Save is VS Code's. A note open in Lumiere is also saved two seconds after its
-  last edit (`lumiere.markdown.editor.autosave`), through the same path as the
+- Save is VS Code's. A note open in VSCodian is also saved two seconds after its
+  last edit (`vscodian.markdown.editor.autosave`), through the same path as the
   Save command.
 
 The same note can also be open in VS Code's text editor. **Toggle Text Editor**
 (Ctrl/Cmd+E, in both directions) and **Open as Text** switch between the two over
 one `TextDocument`. When a note lands in a native text or Markdown tab (Cursor
 has its own Markdown editor, and tools can open the text editor), `host/reclaim.ts`
-brings it back to Lumiere if the workspace uses Lumiere for Markdown (in `auto`
+brings it back to VSCodian if the workspace uses VSCodian for Markdown (in `auto`
 mode, always in Cursor), unless the user chose the text editor.
 
 ## 8. Parsing and rendering
@@ -339,13 +338,13 @@ needs more of it) and turns it into decorations:
   turning a plugin off removes its renderers and its widgets fall back to source.
   The engine itself draws basic syntax (emphasis, headings, quotes, list bullets).
 - **The reveal rule.** One function decides whether a construct shows its source:
-  true when any selection range touches it. The exceptions follow Obsidian
-  (display math reveals only while the editor has focus, the find bar's current
-  match reveals) or a recorded decision (an image reveals its source and keeps
-  the image after it). Reveal rules and their evidence are in
+  true when any selection range touches it, while the note has the keyboard focus
+  and its caret has been placed. The exceptions follow Obsidian (the find bar's
+  current match reveals without focus) or a recorded decision (an image reveals
+  its source and keeps the image after it). Reveal rules and their evidence are in
   `packages/markdown/docs/OBSIDIAN_REVEAL_RULES.md`.
 - **Modes.** Live Preview or Source mode, per view
-  (`lumiere.markdown.editor.defaultMode`, **Toggle Live Preview/Source Mode**).
+  (`vscodian.markdown.editor.defaultMode`, **Toggle Live Preview/Source Mode**).
   There is no Reading view.
 
 **HTML rendering.** The `render` plugin serves everything that is HTML rather
@@ -384,7 +383,7 @@ its indexer on first use, and `vaults.locate(uri)` gives a note's vault and path
 - **Limits.** 50,000 notes and 50,000 other files per vault, hidden folders and
   `node_modules` skipped, and in VS Code what `files.exclude` hides is not walked.
 - **Vault settings.** The `obsidianCompat` plugin reads the vault's
-  `.obsidian/app.json`, `types.json` and `templates.json` into Lumiere's
+  `.obsidian/app.json`, `types.json` and `templates.json` into VSCodian's
   settings (a value set in VS Code wins) and never writes them. `resources`
   gives embeds and previews contained access to files: a path outside the vault
   or an escaping symlink is refused.
@@ -403,7 +402,7 @@ sequenceDiagram
   H->>H: external scheme? policy, confirm, open
   H->>H: vault lookup, else N.resolve (disk, create if allowed)
   H->>N: open(root, uri, fragment, place)
-  N->>V: openWith the Lumiere editor (a PDF: lumiere.pdf.openLocation, HTML: Integrated Browser)
+  N->>V: openWith the VSCodian editor (a PDF: vscodian.pdf.openLocation, HTML: Integrated Browser)
   N->>T: RevealRouter.deliver (heading, block or offset)
   T-->>N: applied after layout, or cancelled by a newer navigation
 ```
@@ -417,7 +416,7 @@ sequenceDiagram
   command and file schemes are refused, other application schemes ask first),
   then resolves the target and calls `navigation.open`.
 - `navigation.open` (`host/navigation.ts`) checks containment, opens a note with
-  `vscode.openWith`, a PDF through `lumiere.pdf.openLocation` (Lumiere PDF's
+  `vscode.openWith`, a PDF through `vscodian.pdf.openLocation` (VSCodian PDF's
   command, at `#page=N`), an HTML file in VS Code's Integrated Browser where the
   window has one, and anything else with `vscode.open`.
 - **Reveal.** Moving to a heading, block or offset in the opened note goes
@@ -458,7 +457,7 @@ extension host                                       webview (React, EmbedPDF + 
   scrolls and zooms the pages in single, spread, paged and horizontal flows),
   `render` (a quick picture of the whole page, then sharp tiles), `interaction`,
   `selection`, `search`, `history`, `annotation`, `link` and `outline`, plus
-  Lumiere's own `lumiere-text`, which gives the other layers each page's text
+  VSCodian's own `vscodian-text`, which gives the other layers each page's text
   and glyph boxes.
 - **One PDFium engine per viewer page**, in a web worker, with the main thread
   as a fallback when the worker fails or does not answer in time. An engine that
@@ -470,30 +469,41 @@ extension host                                       webview (React, EmbedPDF + 
   `list_pdf_annotations`), the text of PDFs that need not be open; it starts on
   first use.
   A Markdown note's PDF embed runs the engine in the editor webview's own thread.
-- **Links into PDFs** are plain fragments (`#page=N`, `#page=N:~:text=`), so Obsidian and
-  browsers read them too. `pdfBacklinks` asks `pdfVaults` for the notes and
-  link positions in Markdown's index of the PDF's own vault. With no complete
-  index it scans that vault on demand. The viewer matches `:~:text=` quotes
-  against the page text. PDF's derived hits are never written to disk.
-  Lumiere's **Backlinks** view lists the same notes for the PDF in front, and
+- **Links into PDFs** are plain fragments: `#page=N` with `:~:text=`, Obsidian's
+  `selection=`, or PDF++'s `rect=`, `annotation=` and `color=`, so the other
+  programs read them too. `pdfBacklinks` asks `pdfVaults` for the notes and
+  link positions in Markdown's index of the PDF's own vault, once the viewer
+  has its first page; this starts the index if nothing has. PDF has no index
+  of its own. The viewer matches `:~:text=` quotes against the page text. `selection=`
+  counts the text items of PDF.js, Obsidian's engine: the viewer loads PDF.js 5.3
+  (the numbering of Obsidian 1.16; later versions split text differently) when a
+  link needs it, and finds the same characters in PDFium's text
+  (`shared/item-map.ts`).
+  PDF's derived hits are never written to disk.
+  VSCodian's **Backlinks** view lists the same notes for the PDF in front, and
   names each link's page and passage with the viewer's own reader, which the
-  root provides as `pdfLinkFragments`.
+  root provides as `pdfLinkFragments`. A clicked overlay opens its note through
+  `pdfNoteOpener`, as the Backlinks view does.
 - **Annotations stay outside the PDF.** They are saved as
   EmbedPDF annotation bundles (`embedpdf/annotations`) named by the PDF’s SHA-256.
-  Lumiere no longer reads files written by Lumiere 0.1.61 or earlier. It merges
-  edits by annotation across panes and windows. The PDF’s bytes change only
+  VSCodian merges
+  edits by annotation across panes and windows. A pane sends each save without
+  waiting for the one before. The host writes them in the order sent, taking
+  those that wait into one write, and still writes a closed tab’s saves and
+  typed note. The PDF’s bytes change only
   when the user runs **Save Annotations
   into This PDF**, which refuses protected folders.
 - **Shared with Markdown** (section 12): the `noteSelections`, `pdfVaults`,
-  `pdfOutlines` and `pdfLinkFragments` root services. Neither product imports
-  the other.
+  `pdfOutlines`, `pdfLinkFragments` and `pdfNoteOpener` root services. Neither
+  product imports the other.
 
 ## 12. Agents
 
 `packages/agents` (pure) defines, once, what both products hand to agents:
 
 - **The reference and quote** Copy Link for Agents writes: `@notes/a.md#12-18` or
-  `@papers/a.pdf#page=3`, a blank line, the passage quoted with `> `
+  `@papers/a.pdf#page=3`, a blank line, the passage quoted with `> ` (a long
+  passage is not quoted)
   ([agent-handoff-format.md](../packages/agents/docs/agent-handoff-format.md)).
   Its wording stays compatible with LLM Wiki.
 - **The IDE context packet** (the active note or PDF, the selection, open tabs,
@@ -502,10 +512,10 @@ extension host                                       webview (React, EmbedPDF + 
 Each product has plugins that deliver them. In Markdown: `agentBridge` (Copy Link
 for Agents, with `copyLinkForAgent.target` choosing Cursor's chat, VS Code's chat,
 Claude Code, Codex or only the clipboard), `ideContext` (Copy and Send IDE
-Context), `bridge` (a versioned JSON selection envelope) and `cursorBridge`
-(Cmd/Ctrl+L and K in Cursor). In Lumiere PDF: `agentBridge` (Copy Link for Agents,
+Context) and `cursorBridge`
+(Cmd/Ctrl+L and K in Cursor). In VSCodian PDF: `agentBridge` (Copy Link for Agents,
 which only copies), `ideContext`, and an opt-in MCP server
-(`lumiere.pdf.agentBridge.enabled`, off by default: 127.0.0.1 only, a random
+(`vscodian.pdf.agentBridge.enabled`, off by default: 127.0.0.1 only, a random
 port, a bearer token in a header) whose tools return the PDF and note selections,
 open a PDF location, describe a PDF and the notes that cite it, and return the
 IDE context (where the user is in notes and PDFs). A tool's file argument must
@@ -536,8 +546,8 @@ note's selection and the active note.
 The path from "open `Note.md`" to an editable note, and where its time goes:
 
 1. VS Code activates the extension (once per window) and resolves the custom
-   editor. Lumiere is the default editor for `*.md`, so VS Code hands the note
-   straight to Lumiere unless an association keeps the text editor.
+   editor. VSCodian is the default editor for `*.md`, so VS Code hands the note
+   straight to VSCodian unless an association keeps the text editor.
 2. The editor host creates the panel tree, finds the note's vault (indexed on
    first use, or loaded from its snapshot) and starts the critical panel hosts.
 3. The host builds the page's HTML with the note's first screen already in it:
@@ -610,7 +620,7 @@ once and then passes is reported as flaky and rerun.
 - **One import cycle:** `livePreview` reads a CodeMirror state field exported by
   `links/api`, and `links` registers a renderer through `livePreview/api`.
 - **The PDF extension sits outside the host-service seam.** Its plugins import
-  `vscode` directly. The PDF-only scanner still has its own link parser.
+  `vscode` directly.
 - **Both products name a plugin `agentBridge` and a plugin `ideContext`**, and both
   run on the same root.
 - **VS Code's text editor has `[[` suggestions** but no wikilink following,

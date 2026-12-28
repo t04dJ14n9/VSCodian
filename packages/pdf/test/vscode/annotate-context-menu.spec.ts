@@ -44,7 +44,7 @@ const SHOT_DIR = path.join(
   "test-results",
   "host-gui-annotate-context-menu",
 );
-const STORE = path.join(paths.workspace, ".lumiere");
+const STORE = path.join(paths.workspace, ".vscodian");
 
 test.setTimeout(180_000);
 
@@ -87,7 +87,7 @@ test("Highlight from the context menu keeps a highlight beside the PDF, and the 
   try {
     let viewer = await openFirstPage(page);
     await expect(
-      page.locator('.part.statusbar [id$="lumiere.pdf.annotate"]'),
+      page.locator('.part.statusbar [id$="vscodian.pdf.annotate"]'),
     ).toHaveCount(0);
     const baseline = await highlightMarks(viewer);
     const at = await pagePoint(viewer, 1);
@@ -209,7 +209,7 @@ test("Keep mine writes the annotated PDF after a disk change during the Save int
     await expect(statusBarEntry(page, /^Page 1 \/ 12$/u)).toBeVisible();
 
     // The confirm opens, and another program replaces the file under it.
-    await command(page, "PDF: Save Annotations into This PDF");
+    await command(page, "VSCodian PDF: Save Annotations into This PDF");
     const confirm = modal(page, "Save the annotations into docs/outline.pdf?");
     await expect(confirm).toBeVisible();
     copyFileSync(replacementPath, pdfPath);

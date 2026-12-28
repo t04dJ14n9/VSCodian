@@ -65,6 +65,7 @@ function open(
     keepStoreText: (text) => {
       hostText = text;
     },
+    forgetUndoSteps: () => undefined,
   };
   const annotation = {
     import: async (incoming: AnnotationBundle) => {
@@ -114,7 +115,7 @@ function open(
   };
 }
 
-test("the file's annotations come back as Lumiere's and are saved with new ones, not the PDF's", async () => {
+test("the file's annotations come back as VSCodian's and are saved with new ones, not the PDF's", async () => {
   const stored = serializeAnnotations(
     bundle([{ ref: refOn(1) }, { ref: refOn(2) }]),
   )!;
@@ -273,6 +274,7 @@ test("a save that fails tells the host, which can ask again", async () => {
       post: (message) => posted.push(message),
       loadState: () => ({ load: 3, sha256: SHA }),
       keepStoreText: () => undefined,
+      forgetUndoSteps: () => undefined,
     },
   );
   session.restore(true);
@@ -367,7 +369,7 @@ function writing(options: Parameters<typeof open>[0] = {}) {
 const stored101 = () => serializeAnnotations(bundle([{ ref: refOn(1) }]))!;
 const key = (objectNumber: number) => annotationKey(refOn(objectNumber));
 
-test("an annotation made while Save into This PDF writes stays Lumiere's and is saved for the new bytes", async () => {
+test("an annotation made while Save into This PDF writes stays VSCodian's and is saved for the new bytes", async () => {
   let sha256 = SHA;
   const { session, present, saves, write } = writing({
     stored: stored101(),
@@ -417,7 +419,7 @@ test("a change to an annotation a PDF write took, made during the write, is repo
   session.committed("update", [refOn(101)], {});
   const edits = () =>
     posted.filter((message) => message.type === "annotationEmbeddedEdit");
-  assert.equal(edits().length, 0, "still Lumiere's while the write runs");
+  assert.equal(edits().length, 0, "still VSCodian's while the write runs");
 
   session.savedIntoPdf(written);
   // The PDF has it as it was: only saving into the PDF again keeps the change.
@@ -425,7 +427,7 @@ test("a change to an annotation a PDF write took, made during the write, is repo
   assert.deepEqual(edits(), [{ type: "annotationEmbeddedEdit", load: 3 }]);
 });
 
-test("a deleted annotation brought back by Undo while, or after, the PDF is written stays Lumiere's", async () => {
+test("a deleted annotation brought back by Undo while, or after, the PDF is written stays VSCodian's", async () => {
   let sha256 = SHA;
   const { session, present, saves, posted, write } = writing({
     stored: stored101(),
@@ -502,4 +504,29 @@ test("showing an empty file requires no save or reply", async () => {
   session.showStoreFile({ sha256: SHA, revision: 2, text: undefined });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(posted, []);
+});
+
+test("a note being typed is handed over under its mark's name in the file, once that has one", async () => {
+  const { session, present, posted, saves } = open();
+  session.restore(true);
+  present.set(10, "highlight");
+  session.committed("create", [refOn(10)], {});
+  // Not exported yet: the file has no name for it, and no mark.
+  session.noteDraft(refOn(10), "too early");
+  await until(() => saves().length === 1);
+  session.noteDraft(refOn(10), "typed");
+  session.noteDraft(refOn(99), "the PDF's own");
+  const drafts = posted.filter(
+    (message) => message.type === "annotationNoteDraft",
+  );
+  assert.equal(drafts.length, 1);
+  const sent = parseViewerMessage(drafts[0]);
+  assert.equal(sent?.type, "annotationNoteDraft");
+  assert.deepEqual(drafts[0], {
+    type: "annotationNoteDraft",
+    load: 3,
+    sha256: SHA,
+    id: (saves()[0] as { upsert: string[] }).upsert[0],
+    text: "typed",
+  });
 });

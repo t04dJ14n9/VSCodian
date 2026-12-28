@@ -36,7 +36,7 @@ async function editorFrame(page: Page): Promise<Frame> {
       return frame;
     }
   }
-  throw new Error("No Lumiere frame");
+  throw new Error("No VSCodian frame");
 }
 
 async function geometry(frame: Frame, title: string) {
@@ -46,10 +46,16 @@ async function geometry(frame: Frame, title: string) {
     const line = [...document.querySelectorAll(".cm-line")].find(
       (candidate) => candidate.textContent?.replace(/^#+ /, "") === title,
     );
-    const rect = line?.getBoundingClientRect();
+    // The heading's text: its line also holds the space above the heading.
+    const text = line ? document.createRange() : undefined;
+    text?.selectNodeContents(line!);
+    const rect = text?.getBoundingClientRect();
+    // The pinned parent headings cover the note's top; without any, 0.
+    const pinned = document.querySelector(".mw-sticky-scroll");
+    const covered = pinned?.getBoundingClientRect().height ?? 0;
     return {
       viewportCenter: box.top + box.height / 2,
-      viewportTop: box.top,
+      viewportTop: box.top + covered,
       viewportBottom: box.bottom,
       headingTop: rect?.top,
       headingCenter: rect ? rect.top + rect.height / 2 : undefined,
@@ -59,7 +65,7 @@ async function geometry(frame: Frame, title: string) {
   }, title);
 }
 
-/** Clicks a heading in the Markdown Outline view of the Lumiere container, as a user does. */
+/** Clicks a heading in the Markdown Outline view of the VSCodian container, as a user does. */
 async function clickOutline(page: Page, title: string) {
   const header = page.getByRole("button", { name: "Outline Section" });
   if ((await header.getAttribute("aria-expanded")) !== "true") {

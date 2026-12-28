@@ -1,5 +1,5 @@
 /**
- * An annotation is told apart by its `/NM` on its page (Lumiere's get a
+ * An annotation is told apart by its `/NM` on its page (VSCodian's get a
  * fresh UUID when made), not by its `ref`: refs are object numbers each
  * viewer's engine hands out, so two panes give different annotations the
  * same one. Refs in the merged file are made unique again, and popups and
@@ -162,6 +162,29 @@ export function applyAnnotationOps(
     result.set(id, entry);
   }
   return writeBundle([...result.values()], [current, source]);
+}
+
+/**
+ * The file with `contents` as the note of annotation `id`; as it is when the
+ * file has no such annotation, which is not brought back for its note.
+ */
+export function withAnnotationNote(
+  disk: string | undefined,
+  id: string,
+  contents: string,
+): string | undefined {
+  const current = bundleOf(disk);
+  if (!current) {
+    throw new Error("Invalid annotation bundle");
+  }
+  const entries = entriesOf(current);
+  const entry = entries.get(id);
+  if (!entry) {
+    return disk;
+  }
+  const data = { ...dataOf(entry.item), contents };
+  entries.set(id, { ...entry, item: { ...entry.item, data } });
+  return writeBundle([...entries.values()], [current]);
 }
 
 /**

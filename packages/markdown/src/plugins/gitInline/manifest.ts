@@ -5,9 +5,8 @@ export default defineManifest({
   description:
     "Track changes in the rendered note: removed words struck through, added words tinted, removed blocks shown with Restore. Needs Git change bars.",
   kind: "feature",
-  // Opt in: Lumiere: Toggle Inline Git Changes, or this switch.
+  // Opt in: VSCodian: Toggle Inline Git Changes, or this switch.
   defaultEnabled: false,
   surfaces: ["webview"],
   capabilities: ["rendering", "editing"],
-  needs: ["git"],
 } as const);

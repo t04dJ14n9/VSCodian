@@ -109,7 +109,7 @@ async function dismissMirror(
   const { closed, restoreRange } = await closeMirror(claim, targetKey, restore);
   // Closing the note's only view puts Live Preview back in its place, behind
   // any tab the reader moved on to. A mirror the reader closed stays closed.
-  if (restore && closed && !hasLumiereTab(targetKey)) {
+  if (restore && closed && !hasVSCodianTab(targetKey)) {
     await reopenLivePreview(target, { closed, readerFocus, restoreRange });
   }
 }
@@ -252,6 +252,7 @@ function captureMirrorOpenRange(
     at,
     to: end > at ? end : undefined,
     topLine: nativeViewportTopLine(editor.visibleRanges),
+    isCarried: true,
   });
 }
 
@@ -352,7 +353,7 @@ async function openMarkdownDocument(
   }
 }
 
-function hasLumiereTab(uri: string): boolean {
+function hasVSCodianTab(uri: string): boolean {
   return vscode.window.tabGroups.all.some((group) =>
     group.tabs.some(
       (tab) =>

@@ -1,8 +1,10 @@
+import { encodeLinkPath } from "@workshop/agents/link-destination";
 import {
   decodeTextFragment,
   formatLocationFragment,
   parseLocationFragment,
   splitFragmentDirective,
+  type PdfLocation,
 } from "./pdf-location";
 import type { ViewRect } from "./geometry";
 import type { TextFragmentQuery } from "./pdf-backlink-resolve";
@@ -12,7 +14,7 @@ import type { TextFragmentQuery } from "./pdf-backlink-resolve";
  * `&` (the directive's own markers: its parts are `prefix-`, `start`, `end`
  * and `-suffix` between commas, and a directive ends at `&`), `~` (so no text spells `:~:`, which starts a
  * directive), whitespace and control characters, and what a Markdown link
- * destination or Lumiere's link readers take as syntax: `#`, `(` `)`, `<` `>`,
+ * destination or VSCodian's link readers take as syntax: `#`, `(` `)`, `<` `>`,
  * `|` (cuts a link at its alias) and `\` (an escape). A backtick is kept out
  * too: in CommonMark a code span ends a link that holds one. Format
  * characters (a zero-width joiner, a bidi mark) are escaped so a link cannot
@@ -55,27 +57,6 @@ export function encodeTextFragment(query: TextFragmentQuery | string): string {
   return `:~:text=${parts.filter(Boolean).join(",")}`;
 }
 
-/** What `encodeLinkPath` cannot leave as typed. */
-const LINK_PATH_UNSAFE = /[%#()<>|\s\p{Cc}]/gu;
-/** `encodeURIComponent` leaves parentheses alone. */
-const PARENTHESES: Record<string, string> = { "(": "%28", ")": "%29" };
-
-/**
- * A file path as the path of a Markdown link destination, written bare
- * (`[a.pdf · p.3](papers/my%20paper.pdf#page=3)`: the handoff format has no
- * angle brackets, packages/agents/docs/agent-handoff-format.md). A space ends
- * a CommonMark destination, and `(`/`)` end it for readers that stop at the
- * first `)`; `#` would start the fragment. `%` is encoded so that the one
- * decode every Lumiere link reader does gives the path back; `<`, `>` and `|`
- * are syntax to the Markdown editor's link parser.
- */
-export function encodeLinkPath(path: string): string {
-  return path.replace(
-    LINK_PATH_UNSAFE,
-    (char) => PARENTHESES[char] ?? encodeURIComponent(char),
-  );
-}
-
 /**
  * A selection that spans PDF lines holds line breaks, which would encode as
  * `%0A`. Readers refuse control characters in a link (native-links
@@ -114,17 +95,34 @@ export function formatPdfDeepLink(
 
 export { decodeTextFragment };
 
-export function parsePdfDeepLinkFragment(fragment: string): {
-  page?: number;
-  viewRect?: ViewRect;
-  textFragment?: ReturnType<typeof decodeTextFragment>;
-} {
-  const { location: pdfHalf, directive } = splitFragmentDirective(fragment);
-  const location = parseLocationFragment(pdfHalf);
+/**
+ * The destination of a link in a note, which VSCodian, Obsidian and its PDF++
+ * plugin all open at the place and highlight:
+ * `path#page=3&selection=4,0,5,20&color=red&%3A~%3Atext=…`. Obsidian and
+ * PDF++ read the parameters, VSCodian the passage first; the passage's
+ * colons are encoded for Obsidian (`splitFragmentDirective`).
+ */
+export function formatNoteDestination(
+  path: string,
+  { textFragment, ...location }: PdfLocation,
+): string {
+  const passage =
+    textFragment && collapseWhitespace(textFragment.textStart)
+      ? `&${encodeTextFragment(textFragment).replaceAll(":", "%3A")}`
+      : "";
+  return `${encodeLinkPath(path)}#${formatLocationFragment(location)}${passage}`;
+}
+
+/**
+ * What a link's fragment names: `parseLocationFragment`, and the passage of
+ * a link that names no page.
+ */
+export function parsePdfDeepLinkFragment(
+  fragment: string,
+): Partial<PdfLocation> {
+  const { directive } = splitFragmentDirective(fragment);
   const textFragment = directive ? decodeTextFragment(directive) : undefined;
-  return {
-    ...(location?.page ? { page: location.page } : {}),
-    ...(location?.viewRect ? { viewRect: location.viewRect } : {}),
-    ...(textFragment ? { textFragment } : {}),
-  };
+  return (
+    parseLocationFragment(fragment) ?? (textFragment ? { textFragment } : {})
+  );
 }

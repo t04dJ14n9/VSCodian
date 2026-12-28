@@ -125,7 +125,7 @@ async function runBridge(
   if (!ctx.isLive || !captured) {
     return;
   }
-  const commands = await commandSet(ctx);
+  const { commands } = await ctx.agentHost.environment();
   if (!ctx.isLive) {
     return;
   }
@@ -155,7 +155,7 @@ async function runChatWithSelection(
   ctx: Context,
   config: BridgeSession,
   captured: { uri: string; selection: SelectionSnapshot },
-  commands: ReadonlySet<string> | undefined,
+  commands: ReadonlySet<string>,
 ): Promise<void> {
   const { dialogs } = ctx;
   const { uri, selection } = captured;
@@ -193,7 +193,7 @@ async function runEdit(
   ctx: Context,
   config: BridgeSession,
   { uri, selection }: { uri: string; selection: SelectionSnapshot },
-  commands: ReadonlySet<string> | undefined,
+  commands: ReadonlySet<string>,
 ): Promise<void> {
   const { dialogs, hostCommands } = ctx;
   const prepared = await prepareNativeMirror(config.surface, uri, selection);
@@ -236,7 +236,7 @@ async function runEdit(
       return;
     }
     // Use the focused editor and selection from show. overrideUri forces a
-    // reload through editorAssociations, which can reopen Lumiere instead.
+    // reload through editorAssociations, which can reopen VSCodian instead.
     const edited = await openCursorEdit(hostCommands.execute, commands);
     if (edited) {
       if (ctx.isLive) {
@@ -255,7 +255,7 @@ async function runEdit(
 function showDismissStatus(session: BridgeSession, uri: string): void {
   session.dismissStatusUri = uri;
   session.dismissStatus.show(
-    t("$(markdown) Return to Lumiere"),
+    t("$(markdown) Return to VSCodian"),
     t("Close the Edit mirror and return to Live Preview"),
     DISMISS_EDIT_MIRROR,
   );
@@ -377,13 +377,6 @@ function pluginEnabled(ctx: Context, document: HostDocument): boolean {
     config.preset === "obsidian" &&
     (config.features?.cursorBridge?.enabled ?? true)
   );
-}
-
-async function commandSet(
-  ctx: Context,
-): Promise<ReadonlySet<string> | undefined> {
-  const environment = await ctx.agentHost.environment();
-  return environment?.commands;
 }
 
 const unusedSurface: HandoffSurface = {

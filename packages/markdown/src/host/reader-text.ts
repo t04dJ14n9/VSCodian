@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 
-const KEY = "lumiere.reclaim.readerText";
+const KEY = "vscodian.reclaim.readerText";
 
 /**
  * Notes the reader keeps in the text editor: a text tab that arrived and was
@@ -36,10 +36,7 @@ class ReaderText {
     }
   }
 
-  /**
-   * Drop every keep. Used when healing a missing workspaceEditor key so notes
-   * stuck while reclaim thought they were unassociated can transfer again.
-   */
+  /** Drop every keep; only tests reset the shared instance. */
   clear(): void {
     if (this.uris.size === 0) {
       return;

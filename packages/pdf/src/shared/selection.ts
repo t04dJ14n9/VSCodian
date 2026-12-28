@@ -23,7 +23,7 @@ export interface RegionSelection {
   text?: string;
   /**
    * True when this region is a mark the context menu was opened on (one of
-   * Lumiere's annotations). Edit Note, Change Color and Delete Annotation act
+   * VSCodian's annotations). Edit Note, Change Color and Delete Annotation act
    * on it; a plain text or marquee selection never enables them.
    */
   mark?: boolean;
@@ -48,7 +48,8 @@ export interface SelectedPage {
  * How a note's link names the part of a text selection on one page: the words
  * of the text directive (`note-link-passage.ts`). The viewer works it out,
  * for it has the page text, and reports it beside the selection; Copy Link
- * for Notes writes it into the page's link.
+ * for Notes writes it into the page's link, and Copy Link for Agents into
+ * the locator of a selection too long to quote.
  */
 export interface PagePassage {
   page: number;
@@ -58,7 +59,7 @@ export interface PagePassage {
 /** Pages whose passage the viewer works out; a longer selection's later pages are linked by page. */
 export const MAX_PASSAGE_PAGES = 20;
 
-const MAX_TEXT_LENGTH = 100_000;
+export const MAX_TEXT_LENGTH = 100_000;
 /** The longest note a mark reports, and the most the note card lets one hold. */
 export const MAX_NOTE = 10_000;
 const MAX_PAGES = 500;
@@ -144,7 +145,7 @@ export function parsePagePassages(
   value: unknown,
   selection: PdfSelection | null,
 ): PagePassage[] | undefined {
-  if (selection?.kind !== "text" || !Array.isArray(value)) {
+  if (!selection || !namesPassages(selection) || !Array.isArray(value)) {
     return undefined;
   }
   const passages: PagePassage[] = [];
@@ -152,7 +153,7 @@ export function parsePagePassages(
     const passage = parsePagePassage(candidate);
     if (
       passage &&
-      selection.pages.some(({ page }) => page === passage.page) &&
+      selectedPages(selection).some(({ page }) => page === passage.page) &&
       !passages.some(({ page }) => page === passage.page)
     ) {
       passages.push(passage);
@@ -167,6 +168,11 @@ function parsePagePassage(value: unknown): PagePassage | undefined {
   }
   const fragment = parseTextFragmentQuery(value.fragment);
   return fragment ? { page: value.page, fragment } : undefined;
+}
+
+/** Whether a note's link to it can name a passage: text, selected or marked. */
+export function namesPassages(selection: PdfSelection): boolean {
+  return selection.kind === "text" || selection.mark === true;
 }
 
 /** The pages a selection covers, first to last. */

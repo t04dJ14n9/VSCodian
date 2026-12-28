@@ -1,9 +1,9 @@
 /**
  * The PDFs that embeds show, fetched and opened once per file however many
- * embeds show it. Ten embeds of one 40 MB PDF used to make ten fetches and
- * hold ten copies, and each page turn opened the document again (PDFium
- * parsing the whole file on the editor's thread). Now an embed's page turn
- * only renders the page of the document already open.
+ * embeds show it, so that ten embeds of one 40 MB PDF do not make ten fetches
+ * and hold ten copies. An embed's page turn only renders a page of the
+ * document already open: opening it again would have PDFium parse the whole
+ * file on the editor's thread.
  *
  * An entry lives while an embed that asked for it does (until its pass's
  * `signal` aborts); the last one to go stops a fetch still running, or
@@ -18,20 +18,36 @@
  * viewer's worker is a separate script that page does not load.
  */
 
+import type { PdfBox } from "./pdf-subpath";
+
 /** One page drawn for an embed. */
 export interface RenderedPdfPage {
   readonly pageCount: number;
   readonly page: number;
   readonly width: number;
   readonly height: number;
+  /** The width the page is shown at: `width` over the screen's pixel ratio. */
+  readonly cssWidth?: number;
   readonly rgba: Uint8ClampedArray;
 }
+
+/** A box that has nothing of the PDF in it: the link's mistake, not the file's. */
+export class OutsidePageError extends Error {}
 
 /** A PDF open in the engine, as embeds use it. */
 export interface OpenedPdf {
   readonly pageCount: number;
-  /** Draw a 1-based page (clamped to the document) about `targetWidth` pixels wide. */
-  render(page: number, targetWidth: number): Promise<RenderedPdfPage>;
+  /**
+   * Draw a 1-based page (clamped to the document) to show about `targetWidth`
+   * CSS pixels wide, with `pixelRatio` device pixels to each. With `box`,
+   * only that part of the page, filling the width.
+   */
+  render(
+    page: number,
+    targetWidth: number,
+    pixelRatio?: number,
+    box?: PdfBox,
+  ): Promise<RenderedPdfPage>;
   close(): Promise<void>;
 }
 
@@ -109,6 +125,11 @@ function createEntry(url: string, open: OpenPdf, load: LoadPdfBytes): Entry {
 /** How wide an embed draws a page before the page's own scale. */
 const EMBED_PAGE_WIDTH = 760;
 
+/** A page's bitmap grows with the square of the ratio, so it stops at 3. */
+export function screenPixelRatio(): number {
+  return Math.min(3, Math.max(1, globalThis.devicePixelRatio || 1));
+}
+
 /**
  * An embed's page turns: each renders its page of the embed's open
  * document (`document`, opened once), only the latest turn is drawn, and
@@ -136,7 +157,11 @@ export function pdfPagePainter({
       if (!isCurrent()) {
         return;
       }
-      const rendered = await opened.render(page, EMBED_PAGE_WIDTH);
+      const rendered = await opened.render(
+        page,
+        EMBED_PAGE_WIDTH,
+        screenPixelRatio(),
+      );
       if (isCurrent()) {
         draw(rendered);
       }

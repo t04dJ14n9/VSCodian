@@ -38,7 +38,7 @@
    * Default prose is proportional; code stays monospace. The editor plugin
    * sets these on the editor (font.ts): the family and
    * weight preserve explicit editor font choices for Markdown files, the size
-   * is the note's own setting (lumiere.markdown.editor.fontSize). These are
+   * is the note's own setting (vscodian.markdown.editor.fontSize). These are
    * the fallbacks before the first settings arrive; every other size in the
    * note is relative to --text-size or to the em.
    */
@@ -61,6 +61,16 @@
    * editor, by the owner's choice; Obsidian leaves 32px above it.
    */
   --file-margin-top: 0px;
+}
+/* Native controls (date and time pickers) follow the VS Code theme, not
+   the operating system. */
+body.vscode-dark,
+body.vscode-high-contrast {
+  color-scheme: dark;
+}
+body.vscode-light,
+body.vscode-high-contrast-light {
+  color-scheme: light;
 }
 * {
   box-sizing: border-box;
@@ -107,9 +117,7 @@ button {
   font-variation-settings: var(--text-variations, normal);
 }
 #app .cm-content {
-  /* --lumiere-inset-top: the embedder's controls over the page (chrome-inset.ts). */
-  padding: calc(var(--file-margin-top) + var(--lumiere-inset-top, 0px))
-    var(--file-margins) 40vh;
+  padding: var(--file-margin-top) var(--file-margins) 40vh;
   caret-color: var(--vscode-editorCursor-foreground, currentColor);
   /*
    * .cm-content is a flex item of .cm-scroller, so with min-width: auto one
@@ -340,12 +348,6 @@ body.vscode-light {
   color: var(--vscode-input-foreground, inherit);
   background: var(--vscode-input-background, transparent);
   background-image: none;
-}
-#app .cm-searchMatch {
-  background: var(--vscode-editor-findMatchHighlightBackground, #ea5c0055);
-}
-#app .cm-searchMatch-selected {
-  background: var(--vscode-editor-findMatchBackground, #515c6a);
 }
 #app .cm-tooltip {
   border: 1px solid var(--vscode-editorHoverWidget-border, var(--line));

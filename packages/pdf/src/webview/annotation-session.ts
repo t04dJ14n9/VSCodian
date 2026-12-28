@@ -3,8 +3,10 @@ import {
   AnnotationToken,
   useAnnotationEvent,
   useAnnotationState,
+  type AnnotationCapability,
   type AnnotationRef,
 } from "@embedpdf/react/annotation";
+import { HistoryToken } from "@embedpdf/react/history";
 import { useDocuments, useOptionalCapability } from "@embedpdf/react/runtime";
 import { useCallback, useEffect, useMemo } from "react";
 import type { HostMessage } from "../shared/messages";
@@ -62,7 +64,7 @@ export function applyStoreChange(
 }
 
 /**
- * Lumiere's own annotations live in a file outside the PDF, named by its hash
+ * VSCodian's own annotations live in a file outside the PDF, named by its hash
  * (`annotation-store`), never in the PDF: a vault records the hash of the
  * sources it keeps. On open they are imported over the PDF's own; on each
  * committed change they are exported and sent to the host. Writing the PDF
@@ -71,25 +73,17 @@ export function applyStoreChange(
 export function useAnnotationSaveSession(): {
   retry: () => void;
   write: (to: "pdf" | "copy") => void;
-  /** Whether an annotation is Lumiere's own, kept in its file, not the PDF's. */
+  /** Whether an annotation is VSCodian's own, kept in its file, not the PDF's. */
   isOwn: (ref: AnnotationRef) => boolean;
+  /** Hand the host the note being typed (`StoreSession.noteDraft`). */
+  noteDraft: (ref: AnnotationRef, text: string | null) => void;
 } {
   // One session per opened document: the capability is new for each, and
   // annotation keys, unlike a PDF's own, do not survive an open.
   const annotation = useOptionalCapability(AnnotationToken);
   const status = useAnnotationState((state) => state.status);
   const documents = useDocuments();
-  const session = useMemo(
-    () =>
-      annotation
-        ? new StoreSession(annotation, {
-            post: postToHost,
-            loadState: annotationLoadState,
-            keepStoreText: rememberStoreText,
-          })
-        : undefined,
-    [annotation],
-  );
+  const session = useStoreSession(annotation);
 
   useEffect(() => {
     if (session && status !== "loading") {
@@ -131,10 +125,32 @@ export function useAnnotationSaveSession(): {
       session?.ownership.isOwn(annotationKey(ref)) ?? false,
     [session],
   );
-  return { retry, write, isOwn };
+  const noteDraft = useCallback(
+    (ref: AnnotationRef, text: string | null) => session?.noteDraft(ref, text),
+    [session],
+  );
+  return { retry, write, isOwn, noteDraft };
 }
 
-/** Each committed change: save Lumiere's annotations, or say a PDF's own changed. */
+function useStoreSession(
+  annotation: AnnotationCapability | null,
+): StoreSession | undefined {
+  const history = useOptionalCapability(HistoryToken);
+  return useMemo(
+    () =>
+      annotation
+        ? new StoreSession(annotation, {
+            post: postToHost,
+            loadState: annotationLoadState,
+            keepStoreText: rememberStoreText,
+            forgetUndoSteps: () => history?.clear(),
+          })
+        : undefined,
+    [annotation, history],
+  );
+}
+
+/** Each committed change: save VSCodian's annotations, or say a PDF's own changed. */
 function useCommittedChanges(session: StoreSession | undefined): void {
   useAnnotationEvent(
     (a) => a.onCreated,

@@ -21,10 +21,10 @@ import { EngineHost } from "./engine-host";
 import { connectToHost } from "./host";
 import "@vscode/codicons/dist/codicon.css";
 import "./styles/base.css";
-import "./styles/toolbar.css";
+import "./styles/search-bar.css";
 import "./styles/page.css";
-import "./styles/view-controls.css";
 import "./styles/note-card.css";
+import "./styles/link-peek.css";
 import "./styles/side-panel.css";
 import { t } from "@workshop/l10n";
 
