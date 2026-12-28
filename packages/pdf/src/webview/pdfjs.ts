@@ -125,8 +125,6 @@ export async function openPdfJs(
     cMapPacked: true,
     // A worker cannot read the webview's files: the page fetches the CMaps.
     useWorkerFetch: false,
-    // The page's policy has no `unsafe-eval`.
-    isEvalSupported: false,
     verbosity: 0,
   });
   const document = await task.promise;
