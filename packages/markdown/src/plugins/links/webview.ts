@@ -273,7 +273,8 @@ export const wikiLinkRenderer: InlineRenderer = {
   decorate(node, cx) {
     const text = cx.state.sliceDoc(node.from + 2, node.to - 2);
     const separator = text.indexOf("|");
-    const href = text.split("|")[0]!;
+    // In a table cell the alias's `|` is written `\|`: not part of the target.
+    const href = text.split(/\\?\|/)[0]!;
     const revealed = cx.revealed(node.from, node.to);
     // A link within the note shows without its `#`, as in Obsidian.
     const local = separator < 0 && href.length > 1 && href.startsWith("#");

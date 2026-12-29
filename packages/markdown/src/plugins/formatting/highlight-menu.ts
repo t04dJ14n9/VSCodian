@@ -1,3 +1,4 @@
+import { widgetEditor } from "../../webview/ui/widget-measure";
 import { ViewPlugin, type EditorView } from "@codemirror/view";
 import {
   HIGHLIGHT_COLOURS,
@@ -60,10 +61,12 @@ export function highlightSwatchMenu(menu: Menu) {
     // Keeping the press keeps the caret, and so the dot under the pointer.
     listen("mousedown", () => {});
     listen("click", (swatch, event) => {
-      if (!view.state.readOnly && view.state.selection.main.empty) {
+      // In an open table cell the dot is in the cell's editor.
+      const editor = widgetEditor(swatch) ?? view;
+      if (!editor.state.readOnly && editor.state.selection.main.empty) {
         menu.open(
           view.dom,
-          highlightColourItems(view, view.posAtDOM(swatch)),
+          highlightColourItems(editor, editor.posAtDOM(swatch)),
           { x: event.clientX, y: event.clientY },
           t("Highlight color"),
         );

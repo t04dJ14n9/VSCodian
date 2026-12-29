@@ -1,6 +1,8 @@
 import type { EditorView } from "@codemirror/view";
 import { t } from "@workshop/l10n";
+import { PROPERTY_VALUE_MAX_HEIGHT } from "../../markdown/properties/frontmatter-placeholder";
 import { propertyFlairIcon } from "../../webview/ui/icons";
+import { mustMeasureLines } from "../../webview/ui/widget-measure";
 import type { PropertyContext } from "./context";
 
 /** The parts of a value that properties.css limits in height. */
@@ -38,23 +40,32 @@ export function syncValueExpanders(
   });
 }
 
-function expanderOf(row: HTMLElement): HTMLButtonElement | null {
+export function expanderOf(row: HTMLElement): HTMLButtonElement | null {
   return row.querySelector<HTMLButtonElement>("[data-property-expand]");
 }
 
 function needsExpander(row: HTMLElement): boolean {
-  if (isExpanded(row)) {
-    return true;
-  }
+  const limit = isExpanded(row) ? collapsedHeight : heightNow;
   const isCutOff = [...row.querySelectorAll<HTMLElement>(LIMITED_VALUE)].some(
     // A pixel of slack: line heights and gaps are fractions.
-    (value) => value.scrollHeight > value.clientHeight + 1,
+    (value) => value.scrollHeight > limit(value) + 1,
   );
   // Text being edited shows more lines than at rest, and a collapsed sheet
   // has no heights: neither says that the button has become needless.
   const isAtRest =
     row.clientHeight > 0 && !row.contains(row.ownerDocument.activeElement);
   return isCutOff || (!isAtRest && expanderOf(row) !== null);
+}
+
+function heightNow(value: HTMLElement): number {
+  return value.clientHeight;
+}
+
+/** How tall `value` may be when it is not expanded (properties.css). */
+function collapsedHeight(value: HTMLElement): number {
+  return value.classList.contains("metadata-input-longtext")
+    ? 3 * parseFloat(getComputedStyle(value).lineHeight) + 8
+    : PROPERTY_VALUE_MAX_HEIGHT;
 }
 
 function isExpanded(row: HTMLElement): boolean {
@@ -70,6 +81,11 @@ function placeExpander(
   const existing = expanderOf(row);
   if (!isNeeded) {
     existing?.remove();
+    if (isExpanded(row)) {
+      // Its value became short: a long one later starts shrunk again.
+      row.removeAttribute("data-property-expanded");
+      context.setValueExpanded?.(row.dataset.propertyRow!, false);
+    }
     return;
   }
   const button = existing ?? createExpander(row, context, view);
@@ -86,6 +102,7 @@ function createExpander(
   button.tabIndex = -1;
   button.className = "property-expand";
   button.dataset.propertyExpand = "";
+  button.setAttribute("aria-keyshortcuts", "Space");
   // The field being edited keeps its focus, and so its draft and caret.
   button.addEventListener("mousedown", (event) => event.preventDefault());
   button.addEventListener("click", () => {
@@ -96,6 +113,7 @@ function createExpander(
     if (!willExpand) {
       scrollToRowTop(row, view.scrollDOM);
     }
+    mustMeasureLines(view);
     view.requestMeasure();
   });
   row.querySelector(".metadata-property-key")!.append(button);
