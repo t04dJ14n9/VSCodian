@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1 (2026-12-29)
+
+- Markdown: a property that holds only a note's path from the vault's root, such
+  as `superseded_by: "/projects/plan.md"`, is a link: click it to open the note.
+
 ## 0.5.0 (2026-12-29)
 
 - Markdown: a long property has an **Expand** button in the free space under its
