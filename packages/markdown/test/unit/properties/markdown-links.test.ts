@@ -6,6 +6,7 @@ import { withSheetWindow } from "../../support/sheet-window";
 import { linkClickHandlers } from "../../../src/plugins/links/clicks";
 import { knownNotes, setKnownNotes } from "../../../src/plugins/links/api";
 import { updatePropertyLinkStatus } from "../../../src/plugins/properties/link-status";
+import { decodeLinkPath } from "../../../src/shared/vault-path";
 import { PropertyWidget } from "../../../src/plugins/properties/widget";
 import type { PropertyContext } from "../../../src/plugins/properties/context";
 
@@ -189,5 +190,45 @@ test("a Markdown link pill edits, copies and removes its original value", () => 
     input.value = "[Revised](#New)";
     input.dispatchEvent(new window.Event("property-commit"));
     assert.deepEqual(saved, ["[Revised](#New)", "plain"]);
+  });
+});
+
+test("a value that is only a note's path from the vault's root opens the note", () => {
+  withSheetWindow((window) => {
+    const encoded =
+      "/projects/AI%20活动平台上云/decisions/283-生成配置，发布.md";
+    const { sheet, view } = mountSheet(
+      `---
+superseded_by: "${encoded}"
+related: ["/notes/A b.md", "/notes/", "see /notes/a.md", "//host/a.md", "notes/a.md"]
+---`,
+    );
+    const opened: [string, boolean][] = [];
+    const handlers = linkClickHandlers(
+      view,
+      async (href, wiki) => {
+        opened.push([decodeLinkPath(href), wiki]);
+        return true;
+      },
+      (error) => assert.fail(String(error)),
+    );
+    view.dom.addEventListener("click", handlers.click);
+    const links = [
+      ...sheet.querySelectorAll<HTMLAnchorElement>(".metadata-link a"),
+    ];
+    assert.deepEqual(
+      links.map((link) => link.textContent),
+      [encoded, "/notes/A b.md"],
+    );
+    for (const link of links) {
+      assert.ok(!link.classList.contains("md-link-external"));
+      link.dispatchEvent(
+        new window.MouseEvent("click", { bubbles: true, cancelable: true }),
+      );
+    }
+    assert.deepEqual(opened, [
+      ["/projects/AI 活动平台上云/decisions/283-生成配置，发布.md", false],
+      ["/notes/A b.md", false],
+    ]);
   });
 });
