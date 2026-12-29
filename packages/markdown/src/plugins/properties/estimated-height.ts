@@ -1,3 +1,4 @@
+import { attr } from "../../markdown/html/helpers";
 import {
   codeValueHeight,
   PROPERTY_VALUE_MAX_HEIGHT,
@@ -41,7 +42,10 @@ const CHAR_WIDTH = TEXT * 0.55;
 const CHIP_ROW = 27.5;
 
 /** Height from already-built sheet markup (`renderProperties`). */
-export function propertiesHeightFromMarkup(markup: string): number {
+export function propertiesHeightFromMarkup(
+  markup: string,
+  expandedValues: ReadonlySet<string> = new Set(),
+): number {
   if (markup.length === 0) {
     return 0;
   }
@@ -52,9 +56,13 @@ export function propertiesHeightFromMarkup(markup: string): number {
     return COLLAPSED;
   }
   const rows = markup.split('<div class="property-row').slice(1);
+  const expandedRows = [...expandedValues].map((key) =>
+    attr("data-property-row", key),
+  );
   let height = SHEET_CHROME;
   for (const row of rows) {
-    height += propertyRowHeight(row);
+    const isExpanded = expandedRows.some((name) => row.includes(name));
+    height += propertyRowHeight(row, isExpanded);
   }
   if (rows.length > 1) {
     height += (rows.length - 1) * ROW_GAP;
@@ -62,11 +70,11 @@ export function propertiesHeightFromMarkup(markup: string): number {
   return height;
 }
 
-function propertyRowHeight(row: string): number {
-  return Math.max(ROW, valueColumnHeight(row));
+function propertyRowHeight(row: string, isExpanded: boolean): number {
+  return Math.max(ROW, valueColumnHeight(row, isExpanded));
 }
 
-function valueColumnHeight(row: string): number {
+function valueColumnHeight(row: string, isExpanded: boolean): number {
   const json = /<span [^>]*\bmod-unknown"[^>]*>([^<]*)<\/span>/.exec(row)?.[1];
   const code =
     json ??
@@ -74,13 +82,14 @@ function valueColumnHeight(row: string): number {
       row,
     )?.[1];
   if (code !== undefined) {
-    return codeValueHeight(code.split("\n").length);
+    const lines = code.split("\n").length;
+    return isExpanded ? lines * LINE + 8 : codeValueHeight(lines);
   }
   const list = listHeight(row);
   if (list !== undefined) {
-    return list;
+    return isExpanded ? list : Math.min(PROPERTY_VALUE_MAX_HEIGHT, list);
   }
-  return longTextHeight(row);
+  return longTextHeight(row, isExpanded);
 }
 
 /** Tag/alias/list chips wrap; a one-row reserve blanks the body under them. */
@@ -115,10 +124,7 @@ function listHeight(row: string): number | undefined {
     }
     x += width + gap;
   }
-  return Math.min(
-    PROPERTY_VALUE_MAX_HEIGHT,
-    Math.max(ROW, rows * CHIP_ROW + 2.5),
-  );
+  return Math.max(ROW, rows * CHIP_ROW + 2.5);
 }
 
 /**
@@ -128,7 +134,7 @@ function listHeight(row: string): number | undefined {
  */
 const LONGTEXT_CLAMP_LINES = 3;
 
-function longTextHeight(row: string): number {
+function longTextHeight(row: string, isExpanded: boolean): number {
   const field =
     /<div ([^>]*metadata-input-longtext[^>]*)>([\s\S]*?)<\/div>/.exec(row);
   const tag = field?.[1];
@@ -142,7 +148,7 @@ function longTextHeight(row: string): number {
     const width = Math.max(line.length, 1) * CHAR_WIDTH;
     rows += Math.max(1, Math.ceil(width / LIST_WIDTH));
   }
-  return Math.min(rows, LONGTEXT_CLAMP_LINES) * LINE + 8;
+  return (isExpanded ? rows : Math.min(rows, LONGTEXT_CLAMP_LINES)) * LINE + 8;
 }
 
 function errorSheetHeight(markup: string): number {
