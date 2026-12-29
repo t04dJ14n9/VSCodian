@@ -17,8 +17,9 @@ const nestedLinksOrMedia = new Set([
 
 const webAddress = /^(?:https?:\/\/|mailto:)\S+$/i;
 // A note named by its path from the vault's root, as wikis write
-// `superseded_by`. `//` starts a web address without its scheme.
-const vaultNotePath = /^\/(?!\/)[^\r\n]*\.md$/i;
+// `superseded_by`. `//` starts a web address without its scheme, and a second
+// `.md` means several paths, or text about one.
+const vaultNotePath = /^\/(?!\/)(?!.*\.md\b.)[^\r\n]*\.md$/i;
 // The part before the @ is RFC 5322's dot-atom, with the letters and digits of
 // every script as RFC 6531 allows; the domain is an ASCII host name.
 const localAtom = /^[\p{L}\p{M}\p{N}!#$%&'*+/=?^_`{|}~-]+$/u;
@@ -31,7 +32,9 @@ export function propertyLink(text: string): string | undefined {
     return addressLink(text, text);
   }
   if (vaultNotePath.test(text)) {
-    return bareLink(text, text, "md-link");
+    // The whole value is the path, so these do not end it as in a URL.
+    const href = text.replace(/[?#]/g, encodeURIComponent);
+    return bareLink(href, text, "md-link");
   }
   const mailto = mailtoAddress(text);
   if (mailto) {
