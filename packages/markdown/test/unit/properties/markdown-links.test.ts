@@ -6,7 +6,7 @@ import { withSheetWindow } from "../../support/sheet-window";
 import { linkClickHandlers } from "../../../src/plugins/links/clicks";
 import { knownNotes, setKnownNotes } from "../../../src/plugins/links/api";
 import { updatePropertyLinkStatus } from "../../../src/plugins/properties/link-status";
-import { decodeLinkPath } from "../../../src/shared/vault-path";
+import { linkParts } from "../../../src/shared/link-policy";
 import { PropertyWidget } from "../../../src/plugins/properties/widget";
 import type { PropertyContext } from "../../../src/plugins/properties/context";
 
@@ -200,14 +200,16 @@ test("a value that is only a note's path from the vault's root opens the note", 
     const { sheet, view } = mountSheet(
       `---
 superseded_by: "${encoded}"
-related: ["/notes/A b.md", "/notes/", "see /notes/a.md", "//host/a.md", "notes/a.md"]
+related: ["/notes/A b.md", "/notes/C#.md", "/notes/", "/notes/a.md and /notes/b.md", "see /notes/a.md", "//host/a.md", "notes/a.md"]
 ---`,
     );
     const opened: [string, boolean][] = [];
     const handlers = linkClickHandlers(
       view,
       async (href, wiki) => {
-        opened.push([decodeLinkPath(href), wiki]);
+        const { path, fragment } = linkParts(href, wiki);
+        assert.equal(fragment, "");
+        opened.push([path, wiki]);
         return true;
       },
       (error) => assert.fail(String(error)),
@@ -218,7 +220,7 @@ related: ["/notes/A b.md", "/notes/", "see /notes/a.md", "//host/a.md", "notes/a
     ];
     assert.deepEqual(
       links.map((link) => link.textContent),
-      [encoded, "/notes/A b.md"],
+      [encoded, "/notes/A b.md", "/notes/C#.md"],
     );
     for (const link of links) {
       assert.ok(!link.classList.contains("md-link-external"));
@@ -229,6 +231,7 @@ related: ["/notes/A b.md", "/notes/", "see /notes/a.md", "//host/a.md", "notes/a
     assert.deepEqual(opened, [
       ["/projects/AI 活动平台上云/decisions/283-生成配置，发布.md", false],
       ["/notes/A b.md", false],
+      ["/notes/C#.md", false],
     ]);
   });
 });
