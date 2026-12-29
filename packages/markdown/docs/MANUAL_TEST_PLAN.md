@@ -389,6 +389,13 @@ Reference: the measured Obsidian 1.14.4 spec and `docs/properties-diff.md`.
    list with more than N items shows disclosure; raise/lower N and confirm the
    chip preview count updates without rewriting YAML. `sources` is text, so
    this setting does not apply to it.
+9c. Open a note with a long `sources` list of maps, a text of over three lines
+   and a list of over five rows. Each has **Expand** under its name; short
+   values have none. Expand shows the whole value and becomes **Collapse**,
+   which stays in view while you scroll along the value; Collapse brings the
+   property's row back into view. Both work while the value is being edited and
+   keep the draft and the caret. Scrolling the sheet away and back keeps the
+   value expanded; reopening the note does not.
 10. Keep `title` as an ordinary editable text property (WorkVault uses the
     filename stem). Add `decision_confidence_and_supporting_evidence: high` and
     a nested `decision_conf` map with `score`, `rationale` and a `factors` list.
@@ -585,10 +592,11 @@ title, then set `vscodian.markdown.plugins.inlineTitle.enabled` to true.
 
 `Tables.md`.
 
-1. Click the cell with bold and italic text: all its inline Markdown stays
-   visible, even after moving the caret past the formatting. Only that cell
-   shows source; focus elsewhere restores its render. Live Preview never
-   reveals the entire table; Source mode does.
+1. Click the cell with bold and italic text: it stays rendered, and only the
+   element the caret touches shows its Markdown. Move the caret through bold,
+   a link, code and a formula: each shows its source and hides it again, as in
+   the note's text and in Obsidian. A drag over several elements reveals them on
+   release. Live Preview never reveals the entire table; Source mode does.
 2. Tab/Shift+Tab wrap between rows. Shift+Tab in the first header cell adds an
    empty header row above; Tab in the final cell appends one row;
    Enter in the final row appends one row in the same column. ArrowDown at the

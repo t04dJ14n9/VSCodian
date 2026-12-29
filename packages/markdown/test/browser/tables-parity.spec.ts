@@ -19,7 +19,7 @@ async function drag(
   await page.mouse.up();
 }
 
-test("table DOM preserves raw focused cells, document entry, edge buttons, menus and drag grips", async ({
+test("table DOM reveals the element at a focused cell's caret, document entry, edge buttons, menus and drag grips", async ({
   page,
 }) => {
   await open(
@@ -52,9 +52,10 @@ test("table DOM preserves raw focused cells, document entry, edge buttons, menus
   await expect(columnButton).toHaveCSS("opacity", "1");
   await expect(rowButton).toHaveCSS("opacity", "0");
   await cells.nth(3).click({ position: { x: 2, y: 8 } });
-  await expect(editor).toHaveText("**bold** and *italic*");
+  // Only the element at the caret shows its Markdown, as in Obsidian.
+  await expect(editor).toHaveText("**bold** and italic");
   await page.keyboard.press("End");
-  await expect(editor).toHaveText("**bold** and *italic*");
+  await expect(editor).toHaveText("bold and *italic*");
   await rowButton.hover();
   await expect(rowButton).toHaveCSS("opacity", "1");
   await page.keyboard.press("ControlOrMeta+a");

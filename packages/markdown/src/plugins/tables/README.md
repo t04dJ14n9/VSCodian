@@ -182,7 +182,7 @@ cell, its selection and the grid selection as they were.
 - `sort-keys.test.ts`: the same order from the edited cell as from the header, one edit for one undo, and a stale table left alone.
 - `projection.ts`: active cell lifetime and edits into outer source offsets.
 - `source-edits.ts`: aligned source edits that preserve unchanged cell anchors.
-- `cell-editor.ts`: temporary raw Markdown cell view, input groups and Vim transfer.
+- `cell-editor.ts`: temporary cell view with Live Preview's inline drawing, input groups and Vim transfer.
 - `note-edges.ts`: the lines around a table that starts or ends the note.
 - `note-edges.test.ts`: the press, typing below and above, and the read-only note.
 - `cell-read-only.ts`: open cells follow the note's read-only state (their copy of it comes from the editor's `noteReadOnly`).
@@ -273,8 +273,12 @@ is `vscodian.markdown.plugins.tables.enabled`; it has no separate configuration.
 
 Save, undo and redo belong to VS Code's TextDocument. Cell selections map to
 Markdown offsets for consumers of the editor selection API. Live Preview always
-keeps tables rendered, and only the focused cell reveals raw Markdown, but for
-a table holding a match the find bar highlights, which shows its source as in
+keeps tables rendered. An open cell is drawn as the note's text is
+(`livePreview.inlineExtensions`): only the element the caret or selection
+touches shows its Markdown, as in Obsidian. The cell's own language has no
+blocks (`markdownCellLanguage`), so `- a` in an open cell is text, and a
+footnote shows its source there, since its number depends on the whole note.
+The exception is a table holding a match the find bar highlights, which shows its whole source as in
 Obsidian (`showSource` in `webview.ts`); drawn again, it opens the cell a caret
 was left in (`caret-cell.ts`). A table
 inside a block quote is not: its `> ` markers are part of every row, which

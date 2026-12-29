@@ -7,7 +7,7 @@ import type { LivePreview } from "./api";
 import { clickPositionSync, pointerDragPosition } from "./click-position";
 import { ruleClick } from "./rule-click";
 import { renderedPosition } from "./rendered-position";
-import { Compartment } from "@codemirror/state";
+import { Compartment, type EditorState } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import type {} from "../editor/api";
 import type {} from "../commands/api";
@@ -32,7 +32,8 @@ import { hybridInline } from "./inline-plugin";
 import { htmlRenderer } from "./inline-html";
 import { multilineHtml } from "./html-multiline";
 import { headingDragStart } from "./heading-drag";
-import type {} from "../render/api";
+import type { RenderService } from "../render/api";
+import { linkStatusOf } from "../links/api";
 import {
   evictMarkdownBlockDomPool,
   MarkdownBlock,
@@ -91,6 +92,7 @@ function registerEngine(
   propertiesCollapsed: boolean,
 ): LivePreview {
   const view = ctx.editor.view;
+  const { render } = ctx;
   const compartment = new Compartment();
   let mode = ctx.editor.mode ?? initialMode;
   reportMode(mode);
@@ -112,7 +114,7 @@ function registerEngine(
           ctx.editor.extend(inlineRenderers.of(renderer), { owner }),
       };
     },
-    inlineExtensions: () => inlineExtensions(ctx),
+    inlineExtensions: () => inlineExtensions(view.state, render),
     position: renderedPosition,
     updateBlockEstimate: (at, kind) => updateBlockEstimate(view, at, kind),
     visiblePosition,
@@ -145,11 +147,19 @@ function registerEngine(
 }
 
 /** What draws a part of the note in an editor of its own (a table's cell). */
-function inlineExtensions(ctx: Context) {
+function inlineExtensions(note: EditorState, render: RenderService) {
+  const renderers = note
+    .facet(inlineRenderers)
+    .filter((renderer) => !renderer.needsWholeNote);
   return [
     documentTree,
+    pointerSelectionTracking,
+    clickPositionSync,
+    pointerDragPosition,
     persistentNodesCarry,
-    htmlRenderer.of(ctx.render),
+    linkStatusOf(note),
+    renderers.map((renderer) => inlineRenderers.of(renderer)),
+    htmlRenderer.of(render),
     hybridInline,
   ];
 }
