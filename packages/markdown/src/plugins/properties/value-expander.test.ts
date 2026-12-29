@@ -79,7 +79,7 @@ test("the button shows the whole value and shrinks it again", () => {
       "Collapse sources",
     );
 
-    // Nothing is cut off any more, and a redrawn row starts without the mark.
+    // Nothing is cut off at this height, and a redrawn row starts without the mark.
     sheet.size.clientHeight = 800;
     sheet.row.removeAttribute("data-property-expanded");
     sheet.button()!.remove();
@@ -88,6 +88,19 @@ test("the button shows the whole value and shrinks it again", () => {
     assert.ok(sheet.button(), "an expanded value keeps its button");
 
     sheet.button()!.click();
+    assert.ok(!sheet.row.hasAttribute("data-property-expanded"));
+    assert.deepEqual(sheet.expanded(), []);
+  });
+});
+
+test("an expanded value that became short loses its button and its mark", () => {
+  withSheetWindow(() => {
+    const sheet = openSheet();
+    sheet.sync();
+    sheet.button()!.click();
+    sheet.size.scrollHeight = sheet.size.clientHeight = 30;
+    sheet.sync();
+    assert.equal(sheet.button(), null);
     assert.ok(!sheet.row.hasAttribute("data-property-expanded"));
     assert.deepEqual(sheet.expanded(), []);
   });

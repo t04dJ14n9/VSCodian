@@ -394,7 +394,8 @@ Reference: the measured Obsidian 1.14.4 spec and `docs/properties-diff.md`.
    values have none. Expand shows the whole value and becomes **Collapse**,
    which stays in view while you scroll along the value; Collapse brings the
    property's row back into view. Both work while the value is being edited and
-   keep the draft and the caret. Scrolling the sheet away and back keeps the
+   keep the draft and the caret. Space on the focused row does the same. An
+   expanded value edited down to one line loses its button. Scrolling the sheet away and back keeps the
    value expanded; reopening the note does not.
 10. Keep `title` as an ordinary editable text property (WorkVault uses the
     filename stem). Add `decision_confidence_and_supporting_evidence: high` and
@@ -595,7 +596,9 @@ title, then set `vscodian.markdown.plugins.inlineTitle.enabled` to true.
 1. Click the cell with bold and italic text: it stays rendered, and only the
    element the caret touches shows its Markdown. Move the caret through bold,
    a link, code and a formula: each shows its source and hides it again, as in
-   the note's text and in Obsidian. A drag over several elements reveals them on
+   the note's text and in Obsidian. A click on an image in the open cell, then
+   Delete, never removes another image of the table. Mod-click on
+   `[[Note\|Alias]]` opens the note. A drag over several elements reveals them on
    release. Live Preview never reveals the entire table; Source mode does.
 2. Tab/Shift+Tab wrap between rows. Shift+Tab in the first header cell adds an
    empty header row above; Tab in the final cell appends one row;

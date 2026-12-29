@@ -7,7 +7,7 @@ import type { LivePreview } from "./api";
 import { clickPositionSync, pointerDragPosition } from "./click-position";
 import { ruleClick } from "./rule-click";
 import { renderedPosition } from "./rendered-position";
-import { Compartment, type EditorState } from "@codemirror/state";
+import { Compartment } from "@codemirror/state";
 import { keymap } from "@codemirror/view";
 import type {} from "../editor/api";
 import type {} from "../commands/api";
@@ -32,8 +32,8 @@ import { hybridInline } from "./inline-plugin";
 import { htmlRenderer } from "./inline-html";
 import { multilineHtml } from "./html-multiline";
 import { headingDragStart } from "./heading-drag";
-import type { RenderService } from "../render/api";
-import { linkStatusOf } from "../links/api";
+import type {} from "../render/api";
+import { nestedEditorsFollowNote, nestedInlinePreview } from "./nested-inline";
 import {
   evictMarkdownBlockDomPool,
   MarkdownBlock,
@@ -114,7 +114,7 @@ function registerEngine(
           ctx.editor.extend(inlineRenderers.of(renderer), { owner }),
       };
     },
-    inlineExtensions: () => inlineExtensions(view.state, render),
+    inlineExtensions: () => nestedInlinePreview(view, render),
     position: renderedPosition,
     updateBlockEstimate: (at, kind) => updateBlockEstimate(view, at, kind),
     visiblePosition,
@@ -144,24 +144,6 @@ function registerEngine(
     },
   };
   return service;
-}
-
-/** What draws a part of the note in an editor of its own (a table's cell). */
-function inlineExtensions(note: EditorState, render: RenderService) {
-  const renderers = note
-    .facet(inlineRenderers)
-    .filter((renderer) => !renderer.needsWholeNote);
-  return [
-    documentTree,
-    pointerSelectionTracking,
-    clickPositionSync,
-    pointerDragPosition,
-    persistentNodesCarry,
-    linkStatusOf(note),
-    renderers.map((renderer) => inlineRenderers.of(renderer)),
-    htmlRenderer.of(render),
-    hybridInline,
-  ];
 }
 
 function registerRenderInvalidation(ctx: Context, service: LivePreview): void {
@@ -269,6 +251,7 @@ function engineExtensions(ctx: Context) {
     persistentNodesCarry,
     htmlRenderer.of(ctx.render),
     hybridInline,
+    nestedEditorsFollowNote,
     multilineHtml,
     blockIndex,
     blockDecorations((error) =>
