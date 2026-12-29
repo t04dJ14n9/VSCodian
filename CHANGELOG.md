@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 (2026-12-29)
+
+- Markdown: a long property has an **Expand** button in the free space under its
+  name. It shows the whole value, stays in view while you scroll along it, and
+  **Collapse** shrinks it again.
+- Markdown: in a table cell you are editing, only the element at the cursor
+  shows its Markdown, as in Obsidian. Until now the whole cell did.
+
 ## 0.4.4 (2026-12-28)
 
 - PDF: PDF.js is back at 5.3.31, the version whose text numbering Obsidian
