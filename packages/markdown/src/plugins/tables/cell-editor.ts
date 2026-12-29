@@ -91,6 +91,7 @@ export class CellEditor {
         ),
         extensions: [
           options.environment.language,
+          options.environment.inlinePreview(),
           cellSyntax,
           // Read-only while the note is, so no command or typing edits it.
           noteReadOnly(options.outer.state),

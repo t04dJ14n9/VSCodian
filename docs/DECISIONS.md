@@ -31,6 +31,8 @@ recorded there still holds.
 
 ## Editor
 
+- 2026-12-29: A property whose value is cut off has a button in the free space under its name that expands and shrinks it; Obsidian has none.
+- 2026-12-29: In an open table cell only the element at the caret shows its Markdown, not the whole cell, as in Obsidian.
 - 2026-12-05: The selection and the caret take VS Code's own colours; their shapes are Obsidian's.
 - 2026-10-18: No space above a note's first line, where Obsidian leaves 32 px.
 - 2026-10-18: The table cell being edited is marked by a glow, not a fill, so text selected in it shows.

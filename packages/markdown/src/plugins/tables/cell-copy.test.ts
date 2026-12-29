@@ -15,6 +15,7 @@ import type { TableSelection } from "./selection";
 function openCell(text: string, caret: number) {
   const environment = {
     language: [],
+    inlinePreview: () => [],
     selection: [],
     cellHtml: (markdown: string) => `<em>${markdown}</em>`,
     inputGroups: () => ({ extension: [], attach() {}, dispose() {} }),

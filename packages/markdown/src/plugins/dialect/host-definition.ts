@@ -18,6 +18,11 @@ export function dialectHostPlugin(): Plugin {
         language: () => {
           throw new Error("markdown.language is only available in the webview");
         },
+        cellLanguage: () => {
+          throw new Error(
+            "markdown.cellLanguage is only available in the webview",
+          );
+        },
         metadata,
         renderer: {
           ready: () => Promise.resolve(),

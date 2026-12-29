@@ -1,6 +1,9 @@
 import type { Plugin } from "@workshop/core";
 import { markdownParser } from "../../markdown/dialect/parser";
-import { markdownLanguageSupport } from "../../markdown/dialect/language";
+import {
+  markdownCellLanguage,
+  markdownLanguageSupport,
+} from "../../markdown/dialect/language";
 import type { RendererOptions } from "../../markdown/html/types";
 import type { createRenderer } from "../../markdown/html";
 import type { MarkdownRenderer } from "./api";
@@ -27,6 +30,7 @@ export function dialectPlugin(options: RendererOptions = {}): Plugin {
       ctx.provide("markdown", {
         parser: markdownParser,
         language: markdownLanguageSupport,
+        cellLanguage: markdownCellLanguage,
         metadata: () => {
           throw new Error(
             "markdown.metadata is not available on the core dialect service",
