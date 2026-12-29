@@ -20,6 +20,7 @@ leaves the field. Blank row/value space
 focuses the value editor; native field, pill and link clicks keep their own actions.
 A Text value or List item containing a single `[label](destination)` or `[[wikilink]]` opens from its label.
 So does one that is only an `http(s)` or `mailto:` address or an email address, as in Obsidian, which also links addresses of other schemes; those stay text here.
+A value that is only a note's path from the vault's root (`/projects/a.md`, spaces as `%20` or as they are) opens that note, where Obsidian shows text.
 The Text pencil and the pill editor show the original link syntax. Copy item copies that syntax.
 Escape in a name or value field restores it and focuses its row, and Escape on
 the row goes to the text, as in Obsidian.
