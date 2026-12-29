@@ -47,6 +47,7 @@ export function fixture() {
   let extensions = 0;
   root.provide("markdown", {
     language: () => [],
+    cellLanguage: () => [],
     renderer: {},
   } as unknown as MarkdownService);
   root.provide("menu", {

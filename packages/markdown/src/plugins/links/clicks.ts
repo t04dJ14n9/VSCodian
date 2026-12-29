@@ -1,5 +1,6 @@
 import type { EditorView } from "@codemirror/view";
 import { selectRenderedSource } from "../../webview/ui/source-selection";
+import { widgetEditor } from "../../webview/ui/widget-measure";
 
 /** Where a link opens (beside, or in a tab of its own), and the note it is in. */
 export interface OpenOptions {
@@ -139,11 +140,13 @@ export function isAltEditLinkClick(
 }
 
 function placeCaretToEditLink(
-  view: EditorView,
+  note: EditorView,
   link: HTMLElement,
   event: MouseEvent,
 ): void {
   const object = link.closest<HTMLElement>(".md-html-object");
+  // A link in an open table cell is in the cell's editor, not the note's.
+  const view = widgetEditor(link) ?? note;
   const at = object
     ? drawnLinkPosition(view, object, link)
     : clickedPosition(view, link, event);

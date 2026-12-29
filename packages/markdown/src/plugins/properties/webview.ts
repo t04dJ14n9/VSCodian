@@ -25,6 +25,7 @@ import {
 } from "./caret-guard";
 import { noteCssClassesExtension, registerVaultSnippets } from "./css-classes";
 import type { PropertyContext } from "./context";
+import { createDisclosure } from "./disclosure";
 import { createPropertyRenderers } from "./renderers";
 import { registerPropertyFolding } from "./folding";
 import { propertyPaste } from "./paste";
@@ -57,7 +58,6 @@ export const propertiesWebview: Plugin<Infer<typeof config>> = {
     const renderers = createPropertyRenderers(() => refreshRenderers());
     ctx.provide("propertyRenderers", renderers);
     let previewCount = listPreviewCount(settings.listPreviewCount);
-    const expandedLists = new Set<string>();
     registerFocusProperties(ctx);
     const lifetime = new AbortController();
     ctx.effect(() => () => lifetime.abort());
@@ -77,10 +77,7 @@ export const propertiesWebview: Plugin<Infer<typeof config>> = {
       ctx.livePreview,
       createSheetContext(ctx, editing, renderers, {
         listPreviewCount: () => previewCount,
-        expandedLists: () => expandedLists,
-        expandList: (key) => {
-          expandedLists.add(key);
-        },
+        ...createDisclosure(),
       }),
       settings.display,
     );
@@ -221,11 +218,8 @@ function createSheetContext(
   ctx: Context,
   editing: PropertyEditing,
   renderers: ReturnType<typeof createPropertyRenderers>,
-  listUi: {
-    listPreviewCount(): number;
-    expandedLists(): ReadonlySet<string>;
-    expandList(key: string): void;
-  },
+  disclosure: Pick<PropertyContext, "listPreviewCount"> &
+    ReturnType<typeof createDisclosure>,
 ): PropertyContext {
   return {
     renderProperty: (key, value, values) =>
@@ -237,9 +231,7 @@ function createSheetContext(
     source: "current",
     propertyEditor: editing.editor("current"),
     datePreferences: () => ctx.bail("properties/datePreferences")!,
-    listPreviewCount: listUi.listPreviewCount,
-    expandedLists: listUi.expandedLists,
-    expandList: listUi.expandList,
+    ...disclosure,
     readClipboard: () => ctx.editor.clipboard.read(),
     copy: (text) => {
       void ctx.editor.clipboard

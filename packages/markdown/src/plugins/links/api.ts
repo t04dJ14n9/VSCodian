@@ -1,4 +1,9 @@
-import { StateEffect, StateField, type EditorState } from "@codemirror/state";
+import {
+  StateEffect,
+  StateField,
+  type EditorState,
+  type Extension,
+} from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { Infer } from "@workshop/core";
 import type { request as requestSchema } from "./protocol";
@@ -75,6 +80,13 @@ export const knownNotes = StateField.define<ReadonlySet<string>>({
     return value;
   },
 });
+
+/** What `note` knows of its links, for an editor that holds a part of it. */
+export function linkStatusOf(note: EditorState): Extension {
+  return [unresolvedLinks, knownNotes].map((field) =>
+    field.init(() => note.field(field, false) ?? new Set()),
+  );
+}
 
 export function isUnresolved(
   state: EditorState,

@@ -63,6 +63,7 @@ async function startTables(before?: (root: Root) => void) {
   });
   root.provide("markdown", {
     language: () => [],
+    cellLanguage: () => [],
   } as unknown as MarkdownService);
   root.provide("livePreview", {
     mode: "livePreview",

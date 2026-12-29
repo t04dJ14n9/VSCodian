@@ -58,6 +58,8 @@ export interface InlineRenderer {
    * soon as they scroll away, which collapses tall `|WxH` embeds to one line.
    */
   persistent?: boolean;
+  /** Reads the rest of the note, so a cell in an editor of its own shows source. */
+  needsWholeNote?: boolean;
   /** Its drawing can move unchanged when an edit leaves its block intact. */
   reuseAfterEdit?: boolean;
   decorate(node: SyntaxNodeRef, context: InlineContext): void;
@@ -124,6 +126,10 @@ export interface LivePreview {
     state: EditorState,
     position: number,
   ): { position: number; block: boolean };
+  /**
+   * What draws inline Markdown, and reveals the element at the caret, in an
+   * editor of its own (a table's cell), with the note's renderers as they are.
+   */
   inlineExtensions?(): Extension;
   position?(
     source: string,

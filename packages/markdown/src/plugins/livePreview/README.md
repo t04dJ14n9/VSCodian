@@ -83,6 +83,9 @@ syntax parser and HTML renderer share the highlight-aware emphasis flanking rule
 - `task-heading.ts`: draws a task whose text opens with `#` as a heading.
 - `inline-plugin.ts`: when inline decorations are built again, and their
   composition/drag lifetime.
+- `nested-inline.ts`: the same drawing for a part of the note in an editor of
+  its own (an open table cell), which follows the note's renderers and link
+  status while it is open.
 - `offscreen-reuse.ts`: while only the caret moves, persistent widgets off
   screen (tall embeds) keep what they drew, apart from those in the
   paragraphs the old or new selection reveals; `offscreen-reuse.test.ts`

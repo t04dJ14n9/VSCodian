@@ -1,5 +1,8 @@
 import type { markdownParser } from "../../markdown/dialect/parser";
-import type { markdownLanguageSupport } from "../../markdown/dialect/language";
+import type {
+  markdownCellLanguage,
+  markdownLanguageSupport,
+} from "../../markdown/dialect/language";
 import type { metadata } from "../../markdown/metadata";
 import type { createRenderer } from "../../markdown/html";
 
@@ -19,6 +22,8 @@ export interface MarkdownRenderer {
 export interface MarkdownService {
   parser: typeof markdownParser;
   language: typeof markdownLanguageSupport;
+  /** Inline Markdown only, for a table cell in an editor of its own. */
+  cellLanguage: typeof markdownCellLanguage;
   metadata: typeof metadata;
   renderer: MarkdownRenderer;
 }

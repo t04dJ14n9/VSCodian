@@ -33,6 +33,7 @@ import { htmlRenderer } from "./inline-html";
 import { multilineHtml } from "./html-multiline";
 import { headingDragStart } from "./heading-drag";
 import type {} from "../render/api";
+import { nestedEditorsFollowNote, nestedInlinePreview } from "./nested-inline";
 import {
   evictMarkdownBlockDomPool,
   MarkdownBlock,
@@ -91,6 +92,7 @@ function registerEngine(
   propertiesCollapsed: boolean,
 ): LivePreview {
   const view = ctx.editor.view;
+  const { render } = ctx;
   const compartment = new Compartment();
   let mode = ctx.editor.mode ?? initialMode;
   reportMode(mode);
@@ -112,7 +114,7 @@ function registerEngine(
           ctx.editor.extend(inlineRenderers.of(renderer), { owner }),
       };
     },
-    inlineExtensions: () => inlineExtensions(ctx),
+    inlineExtensions: () => nestedInlinePreview(view, render),
     position: renderedPosition,
     updateBlockEstimate: (at, kind) => updateBlockEstimate(view, at, kind),
     visiblePosition,
@@ -142,16 +144,6 @@ function registerEngine(
     },
   };
   return service;
-}
-
-/** What draws a part of the note in an editor of its own (a table's cell). */
-function inlineExtensions(ctx: Context) {
-  return [
-    documentTree,
-    persistentNodesCarry,
-    htmlRenderer.of(ctx.render),
-    hybridInline,
-  ];
 }
 
 function registerRenderInvalidation(ctx: Context, service: LivePreview): void {
@@ -259,6 +251,7 @@ function engineExtensions(ctx: Context) {
     persistentNodesCarry,
     htmlRenderer.of(ctx.render),
     hybridInline,
+    nestedEditorsFollowNote,
     multilineHtml,
     blockIndex,
     blockDecorations((error) =>

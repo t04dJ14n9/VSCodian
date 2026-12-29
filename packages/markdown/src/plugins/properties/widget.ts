@@ -11,6 +11,7 @@ import {
 import { bindPropertyFields } from "./fields";
 import { bindPropertyLists } from "./lists";
 import { bindPropertyControls } from "./controls";
+import { syncValueExpanders } from "./value-expander";
 import { keepSelectAllInField } from "./select-all";
 import { propertiesHeightFromMarkup } from "./estimated-height";
 import { rememberedSheetHeight } from "../../markdown/properties/sheet-height-memory";
@@ -46,6 +47,7 @@ export class PropertyWidget extends WidgetType {
   private cachedTypes?: unknown;
   private cachedInferred?: unknown;
   private cachedDates?: unknown;
+  private cachedExpanded?: unknown;
   private cachedCollapsed = false;
 
   constructor(
@@ -85,6 +87,7 @@ export class PropertyWidget extends WidgetType {
       view.scrollDOM,
     );
     const selectAll = keepSelectAllInField(wrapper);
+    syncValueExpanders(container, this.context, view);
     // WorkVault Sources wrap after first paint; without a resize watch the
     // height map stays at the short first measure and Escape/caret geometry
     // land in the overflowing sheet tail (decision_confirmation overlap).
@@ -94,7 +97,7 @@ export class PropertyWidget extends WidgetType {
         : new ResizeObserver(() => {
             if (wrapper.isConnected) {
               releaseReserveOnceMounted(view, wrapper, container);
-              view.requestMeasure();
+              syncValueExpanders(container, this.context, view);
             }
           });
     resize?.observe(wrapper);
@@ -138,6 +141,11 @@ export class PropertyWidget extends WidgetType {
         this.context,
       );
     if (ok) {
+      syncValueExpanders(
+        dom.firstElementChild as HTMLElement,
+        this.context,
+        view,
+      );
       reserveUntilMeasured(
         view,
         dom,
@@ -168,7 +176,10 @@ export class PropertyWidget extends WidgetType {
       return this.cachedHeight;
     }
     const markup = this.sheetMarkup();
-    const guess = propertiesHeightFromMarkup(markup);
+    const guess = propertiesHeightFromMarkup(
+      markup,
+      this.context.expandedValues?.(),
+    );
     // An expanded sheet is as tall as the skeleton that stood in for it.
     const isExpanded =
       !markup.includes(" is-collapsed") && !markup.includes("render-error");
@@ -190,7 +201,9 @@ export class PropertyWidget extends WidgetType {
     const inferred = editor?.inferredTypes?.();
     const dates = this.context.datePreferences?.();
     const collapsed = editor?.collapsed?.() ?? false;
+    const expanded = this.context.expandedValues?.();
     if (
+      expanded !== this.cachedExpanded ||
       types !== this.cachedTypes ||
       dates !== this.cachedDates ||
       inferred !== this.cachedInferred ||
@@ -201,6 +214,7 @@ export class PropertyWidget extends WidgetType {
       this.cachedTypes = types;
       this.cachedInferred = inferred;
       this.cachedDates = dates;
+      this.cachedExpanded = expanded;
       this.cachedCollapsed = collapsed;
     }
   }

@@ -64,7 +64,7 @@ nothing: the note is drawn as if there were no caret. VSCodian does the same.
 7. **Task items**: `- [ ]` is revealed only when the caret touches that range (columns 0 to 5 inclusive, so not after the space); the item text never changes.
 8. **Footnote definitions** `[^1]: text`: the `[^1]:` marker is revealed when the caret touches it, `[` to `:` (read in Obsidian 1.16.2; a rendered number otherwise); inline elements in it follow rule 1.
 9. **Never hidden** (raw always visible): list bullets and numbers (drawn by CSS), tags `#tag`, comments `%%…%%` (the `%%` stay visible), footnote references `[^1]` and `^[inline]` (Obsidian 1.14.4 shows them raw; 1.16.2, read in code, draws `[^1]` as a small label with its name and hides the brackets until the caret reaches it; VSCodian draws a number, see the intentional divergence below).
-10. **Never raw in Live Preview**: tables (a widget; the caret reveals the raw text of the *cell* it is in only; a find match shows the table's source, read in Obsidian 1.16.2) and frontmatter (Properties widget; raw only in Source mode or `propertiesInDocument: source`).
+10. **Never raw in Live Preview**: tables (a widget; the caret opens the *cell* it is in, where the element it touches is revealed by rule 1, as the owner sees it in Obsidian (2026-12-29); a find match shows the table's source, read in Obsidian 1.16.2) and frontmatter (Properties widget; raw only in Source mode or `propertiesInDocument: source`).
 
 11. **Clicking a rendered block** (measured 2026-10-17 in a throwaway vault, by mouse clicks over the DevTools protocol): display math and callouts reveal on a click, which selects the formula (without the `$$` lines) or the whole callout, with the selection's head at its start. Inline math selects the formula without its `$`. Mermaid and other rendered code blocks stay rendered on a click or double-click; their "Edit this block" button reveals them with the code between the fences selected. The button does the same for math (the formula) and callouts (the whole block).
 
@@ -120,7 +120,7 @@ Offsets are relative to the element's start; "touch" means `caret >= from && car
 | callout | `> [!note] T`, `> body` | whole callout becomes source lines when the caret is in it; `>` only on the caret line | b3, c2, c3 |
 | code fence | ```` ```js … ``` ```` | both fences when the caret is anywhere in the block | f.md |
 | hr `---`, `***` | | that line | f.md |
-| table | | never (cell-level raw only) | t.md |
+| table | | never (in the open cell, the element at the caret) | t.md |
 | frontmatter | | never (Properties widget) | fm.md |
 | footnote definition | `[^1]: text` | caret from `[` to `:` | read in 1.16.2 |
 | `$$` block | | whole block when the caret is inside | mix.md |
