@@ -397,6 +397,9 @@ Reference: the measured Obsidian 1.14.4 spec and `docs/properties-diff.md`.
    keep the draft and the caret. Space on the focused row does the same. An
    expanded value edited down to one line loses its button. Scrolling the sheet away and back keeps the
    value expanded; reopening the note does not.
+9d. Add `superseded_by: "/folder/Other%20note.md"` and a list with
+   `/folder/Other note.md`. A click on either opens the note; the pencil edits
+   the path. `/folder/` and `see /folder/a.md` stay text.
 10. Keep `title` as an ordinary editable text property (WorkVault uses the
     filename stem). Add `decision_confidence_and_supporting_evidence: high` and
     a nested `decision_conf` map with `score`, `rationale` and a `factors` list.
