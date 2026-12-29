@@ -132,6 +132,41 @@ const editorMarkdownParser: Parser = new EditorMarkdownParser();
 
 const language = new Language(data, editorMarkdownParser, [], "markdown");
 
+/**
+ * A table cell holds inline Markdown only: `- a` or `# a` in it is text, as
+ * in GFM. So its parser has no block but the paragraph.
+ */
+const cellLanguage = new Language(
+  data,
+  editorParser.configure({
+    remove: [
+      "Frontmatter",
+      "LinkReference",
+      "IndentedCode",
+      "FencedCode",
+      "Blockquote",
+      "HorizontalRule",
+      "BulletList",
+      "OrderedList",
+      "ATXHeading",
+      "SetextHeading",
+      "HTMLBlock",
+      "Table",
+      "ObsidianTableEnd",
+      "ObsidianTaskList",
+      "FootnoteDefinition",
+      "MathBlock",
+      "ObsidianCommentBlock",
+    ],
+  }),
+  [],
+  "markdown-cell",
+);
+
+export function markdownCellLanguage(): LanguageSupport {
+  return new LanguageSupport(cellLanguage);
+}
+
 export function markdownLanguageSupport(): LanguageSupport {
   return new LanguageSupport(language, [
     // Listed before lang-markdown's HTML comment tokens, so it wins.

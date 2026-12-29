@@ -1,5 +1,6 @@
 import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
+import { widgetEditor } from "../../webview/ui/widget-measure";
 import { markdownTree } from "../livePreview/api";
 import { embedsNote } from "./clicks";
 import { isSelectableImage } from "./image-resize-corner";
@@ -72,7 +73,11 @@ export function embedOfImage(
   view: EditorView,
   image: HTMLImageElement,
 ): Range | undefined {
-  if (!isSelectableImage(image)) {
+  // An image in an open table cell is in the cell's editor: the note's has no
+  // position for it but the table's start, where another image can be.
+  const editor = widgetEditor(image);
+  const isInOtherEditor = editor !== null && editor !== view;
+  if (!isSelectableImage(image) || isInOtherEditor) {
     return undefined;
   }
   const isBlock = !image.closest(".cm-line");

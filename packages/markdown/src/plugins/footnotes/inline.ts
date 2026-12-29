@@ -27,6 +27,7 @@ export function footnoteInline(
 ): InlineRenderer {
   return {
     nodes: ["FootnoteRef", "InlineFootnote"],
+    needsWholeNote: true,
     decorate(node, cx) {
       // Live Preview's tree, which may cover only the start of a large note
       // still parsing: enough for every reference on screen, and no parse

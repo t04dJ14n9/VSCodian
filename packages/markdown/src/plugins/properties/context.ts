@@ -70,4 +70,7 @@ export interface PropertyContext {
   expandedLists?(): ReadonlySet<string>;
   /** Remember that the user disclosed every chip for a list property. */
   expandList?(key: string): void;
+  /** Properties whose long value shows whole; a new set after each change. */
+  expandedValues?(): ReadonlySet<string>;
+  setValueExpanded?(key: string, expanded: boolean): void;
 }

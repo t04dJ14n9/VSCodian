@@ -81,7 +81,8 @@ function createEnvironment(ctx: Context): TableEnvironment {
   // An optional service coming or going restarts the plugin.
   const { document, vim, livePreview, formatting, menu, editor } = ctx;
   return {
-    language: ctx.markdown.language(),
+    language: ctx.markdown.cellLanguage(),
+    inlinePreview: () => livePreview.inlineExtensions?.() ?? [],
     selection: editor.selection,
     vim,
     links: ctx.links,

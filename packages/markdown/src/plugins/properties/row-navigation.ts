@@ -3,6 +3,7 @@ import {
   type PropertyControlEdits,
   type PropertyEditor,
 } from "./control-edits";
+import { expanderOf } from "./value-expander";
 
 interface RowNavigation {
   row: HTMLElement;
@@ -32,6 +33,11 @@ export function bindRowNavigation(options: RowNavigation): void {
 
 function navigateRow(event: KeyboardEvent, options: RowNavigation): boolean {
   const { row, container, panel, editor, apply } = options;
+  const expander = event.key === " " ? expanderOf(row) : null;
+  if (expander) {
+    expander.click();
+    return true;
+  }
   const vim =
     container.closest<HTMLElement>(".cm-editor")?.dataset.vimEnabled === "true";
   const rows = [...panel.querySelectorAll<HTMLElement>("[data-property-row]")];

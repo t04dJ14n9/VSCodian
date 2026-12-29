@@ -16,6 +16,8 @@ export type Action =
 /** Services captured by one table plugin instance, shared with its cell views. */
 export interface TableEnvironment {
   language: Extension;
+  /** Live Preview of a cell's text: only the element at the caret is source. */
+  inlinePreview(): Extension;
   /** The note's selection drawing, for a cell's editor (see EditorService). */
   selection: Extension;
   vim?: VimService;
