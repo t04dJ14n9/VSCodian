@@ -31,6 +31,7 @@ recorded there still holds.
 
 ## Editor
 
+- 2027-01-02: Let people search property values at any list size. Hide a lone suggestion that only repeats the current text. Offer only tags from YAML in property autocomplete, so number references and copied tables stay out of the picker. Inline tags still work in search and in body completion.
 - 2026-12-29: A property that is only a note's path from the vault's root (`superseded_by: /projects/a.md`) opens that note, where Obsidian shows text.
 - 2026-12-29: A property whose value is cut off has a button in the free space under its name that expands and shrinks it; Obsidian has none.
 - 2026-12-29: In an open table cell only the element at the caret shows its Markdown, not the whole cell, as in Obsidian.

@@ -7,16 +7,19 @@ import {
 } from "../../../test/support/property-dom";
 import { PropertyField } from "./field-draft";
 import { bindPropertyLists } from "./lists";
-import { vaultPropertyValues } from "./property-names";
-import { matchingValues, propertyValueLookup } from "./value-choices";
+import { vaultPropertyValues } from "../../markdown/properties/value-candidates";
+import { propertySearch } from "../../markdown/properties/value-search";
+import { propertyValueLookup } from "./value-choices";
 import type { ValueChoice } from "./value-suggestions";
 import { frontmatter, propertyChanges } from "../../markdown/properties";
 import type { PropertyValue } from "../../markdown/properties";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const sources = {
-  values: async () => ["doing", "done", "done later"],
-  tags: async () => ["area", "area/home", "work"],
+  values: async (key: string) =>
+    key.toLowerCase() === "tags"
+      ? ["area", "area/home", "work"]
+      : ["doing", "done", "done later"],
   links: async (): Promise<ValueChoice[]> => [],
 };
 
@@ -235,7 +238,8 @@ test("values are the texts other notes have under exactly that key", () => {
 
 test("the exact value comes first, then those starting with what is typed", () => {
   assert.deepEqual(
-    matchingValues(["abandoned", "Done later", "done", "undone"], "done"),
+    propertySearch(["abandoned", "Done later", "done", "undone"])("done")
+      .matches,
     ["done", "Done later", "abandoned", "undone"],
   );
 });
@@ -290,4 +294,53 @@ test("with nothing highlighted Enter keeps the typed text, and arrows still reac
     }
     assert.equal(frontmatter(state.source)?.values?.status, saved);
   }
+});
+
+test("the sole exact value stays quiet, but browsing never needs to clear the field", async (t) => {
+  const { field, state, popup, type } = textField(t, "doing");
+  field.focus();
+  field.dispatchEvent(new Event("focus"));
+  await settle();
+  assert.equal(popup(), undefined);
+  field.dispatchEvent(propertyKey("ArrowDown", { altKey: true }));
+  await settle();
+  assert.deepEqual(options(popup()), ["doing", "done", "done later"]);
+  assert.equal(field.textContent, "doing");
+  field.dispatchEvent(propertyKey("Escape"));
+  await type("done later");
+  assert.equal(popup()?.hidden, true);
+  assert.equal(state.writes, 0);
+});
+
+test("typos can be chosen but Enter does not silently correct free text", async (t) => {
+  const { field, state, popup, type } = textField(t, "original");
+  field.focus();
+  field.dispatchEvent(new Event("focus"));
+  await type("dnoe");
+  assert.deepEqual(options(popup()), ["done"]);
+  field.dispatchEvent(propertyKey("Enter"));
+  assert.equal(frontmatter(state.source)?.values?.status, "dnoe");
+});
+
+test("a tag already in the note is filtered before the menu limit, once per focus", async () => {
+  const used = Array.from({ length: 55 }, (_, i) => "Item" + i);
+  let lookups = 0;
+  const lookup = propertyValueLookup(
+    {
+      ...sources,
+      values: async () => {
+        lookups++;
+        return [...used, "Other-Tag"];
+      },
+    },
+    "Tags",
+    used.map((t) => "#" + t.toLowerCase()),
+  );
+  for (const query of ["", "#other tag", "ot", "other_tAg"]) {
+    assert.deepEqual(
+      (await lookup(query, query.length)).choices.map((c) => c.text),
+      ["Other-Tag"],
+    );
+  }
+  assert.equal(lookups, 1);
 });

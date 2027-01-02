@@ -7,6 +7,7 @@ import { linkSuggestion } from "../../../src/plugins/links/suggestions";
 import { tagSuggestion } from "../../../src/plugins/tags/suggestions";
 import {
   allowsSuggestions,
+  inFrontmatter,
   asksForSuggestions,
   acceptedEdit,
   completionEdit,
@@ -167,6 +168,7 @@ test("tag suggestions open inside code and source-mode frontmatter (Obsidian)", 
       doc,
       extensions: markdownLanguageSupport(),
     });
+    assert.equal(inFrontmatter(state, at), doc.startsWith("---"), doc);
     assert.equal(allowsSuggestions(state, at, "tag"), true, doc);
     assert.equal(allowsSuggestions(state, at, "link"), false, doc);
     assert.equal(allowsSuggestions(state, at), false, doc);
@@ -1113,4 +1115,26 @@ test("a nested parent may be deeper than a child, and a mixed list is left alone
     entries: mixed,
     query: "A#b",
   });
+});
+
+test("YAML autocomplete stays separate from inline tags across cache changes", () => {
+  const vault = index();
+  vault.setMetadata(
+    "Note.md",
+    metadata("---\ntags: [Area/Home, argo-cd]\n---\n#body-only"),
+  );
+  vault.setMetadata("Hidden.md", metadata("---\ntags: [hidden]\n---\n"));
+  const cached = new SuggestionIndex(vault);
+  const tags = (yamlTags: boolean, query = "") =>
+    cached
+      .query("Home.md", { kind: "tag", query, yamlTags })
+      .map((i) => i.label);
+  assert.ok(tags(false).includes("body-only"));
+  assert.deepEqual(tags(true), ["Area/Home", "argo-cd"]);
+  assert.deepEqual(tags(true, "argocd"), ["argo-cd"]);
+  assert.ok(tags(false).includes("body-only"));
+  vault.setMetadata("Note.md", metadata("---\nTags: [fresh]\n---\n#body-only"));
+  cached.invalidate();
+  assert.deepEqual(tags(true), ["fresh"]);
+  assert.ok(tags(false).includes("body-only"));
 });

@@ -355,6 +355,19 @@ Reference: the measured Obsidian 1.14.4 spec and `docs/properties-diff.md`.
    Backspace focuses the last pill, then Backspace removes it. Enter on a pill
    edits it; x removes it. Tags drop one leading #. Repeat with pending entries,
    duplicate occurrences, IME, and a concurrent list edit from the other panel.
+4a. In a test vault put `tags: [argo-cd, tools/git]` in one note's YAML and
+    `#body-only` in its body. In another note, type `argo cd` and `ac` in Tags.
+    Both find `argo-cd`. An empty search lists the YAML tags without `body-only`
+    or an invented `tools` parent. Add a tag and check that it disappears from
+    the choices. Repeat in Source mode with a tag trigger inside the header.
+    Search `tag:#body-only` and type `#bod` in the body. Both still find the
+    inline tag.
+4b. Give two notes different values for the same Text property. Focus a
+    description with no match except itself. No menu repeats the text.
+    Alt+Down or Ctrl+Space lists choices without changing it. Search by typing
+    a prefix or swapping two letters of a longer word. A typo alone stays
+    unselected. Check Escape, Enter, Shift+Enter and Undo, then repeat with
+    more than 50 values and a match beyond the initial 50.
 5. Keep a text draft focused (including IME) while the other panel changes
    another row: its element and draft stay. Enter/blur/Mod+S commit. Escape
    cancels the scalar draft and returns to the document. Invalid typed values

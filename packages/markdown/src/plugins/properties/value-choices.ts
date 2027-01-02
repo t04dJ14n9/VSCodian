@@ -1,3 +1,4 @@
+import { propertySearch } from "../../markdown/properties/value-search";
 import type {
   ValueChoice,
   ValueChoices,
@@ -8,7 +9,6 @@ import type {
 export interface ValueSources {
   /** What other notes have under this property. */
   values(key: string): Promise<readonly string[]>;
-  tags(query: string): Promise<readonly string[]>;
   /** The link list the editor itself shows for `[[` typed like this. */
   links(text: string, caret: number): Promise<readonly ValueChoice[]>;
 }
@@ -20,32 +20,37 @@ export function propertyValueLookup(
   present: readonly string[],
 ): ValueLookup {
   const isTags = key.toLowerCase() === "tags";
-  let values: Promise<readonly string[]> | undefined;
+  const identity = (value: string) =>
+    isTags ? tagText(value).toLowerCase() : value;
+  const used = new Set(present.map(identity));
+  let search: Promise<ReturnType<typeof propertySearch>> | undefined;
   return async (text, caret): Promise<ValueChoices> => {
-    if (isTags) {
-      const used = new Set(present.map((tag) => tag.replace(/^#/, "")));
-      const tags = await sources.tags(text.replace(/^#/, ""));
+    if (!isTags && text.startsWith("[[")) {
       return {
-        choices: tags
-          .filter((tag) => !used.has(tag))
-          .map((tag) => ({
-            label: tag,
-            text: tag,
-            completion: { text: tag, caret: tag.length },
-          })),
-        selected: text ? 0 : -1,
+        choices: await sources.links(text, caret),
+        selected: namesTarget(text) ? 0 : -1,
       };
     }
-    const selected = namesTarget(text) ? 0 : -1;
-    if (text.startsWith("[[")) {
-      return { choices: await sources.links(text, caret), selected };
-    }
-    values ??= sources.values(key);
-    const choices = matchingValues(await values, text)
-      .filter((value) => !present.includes(value))
-      .map((value) => ({ label: value, text: value }));
-    return { choices, selected };
+    search ??= sources
+      .values(key)
+      .then((values) =>
+        propertySearch(values.filter((value) => !used.has(identity(value)))),
+      );
+    const query = isTags ? tagText(text) : text;
+    const { matches, typoOnly } = (await search)(query);
+    const choices = matches.map((value) => ({
+      label: value,
+      text: value,
+      ...(isTags && { completion: { text: value, caret: value.length } }),
+    }));
+    // A near miss is a suggestion, never an automatic spelling correction.
+    const select = !typoOnly && (isTags ? !!query : namesTarget(query));
+    return { choices, selected: select ? 0 : -1 };
   };
+}
+
+function tagText(text: string): string {
+  return text.trim().replace(/^#/, "");
 }
 
 /**
@@ -56,22 +61,4 @@ function namesTarget(text: string): boolean {
   // A bare link opening names nothing yet, and `[[^` only asks to search blocks.
   const isUnnamedLink = text === "[[" || text.startsWith("[[^");
   return text !== "" && !text.startsWith("#") && !isUnnamedLink;
-}
-
-/** The exact value first, then those starting with the query, in given order. */
-export function matchingValues(
-  values: readonly string[],
-  query: string,
-): string[] {
-  const text = query.toLowerCase();
-  const rank = (value: string) => {
-    if (value === query) {
-      return 0;
-    }
-    return value.toLowerCase().startsWith(text) ? 1 : 2;
-  };
-  return values
-    .filter((value) => value.toLowerCase().includes(text))
-    .sort((left, right) => rank(left) - rank(right))
-    .slice(0, 50);
 }

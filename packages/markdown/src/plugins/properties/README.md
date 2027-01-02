@@ -11,12 +11,21 @@ outer-document transaction. List and chip drafts resolve the selected occurrence
 against current values before committing, so a stale render cannot replace a
 concurrently edited list. Save participants commit drafts and reject invalid
 input. `sources` is a property like any other, as in Obsidian: a list of links is a List whose links open, a list of maps is JSON. Lists show every item, as in Obsidian; `properties.listPreviewCount` (default 0, off) caps them behind a disclosure. JSON is inferred from each value and stays out of the vault type registry.
-As in Obsidian, a Text or List field lists, on focus and while typing, the
-values other notes have under the same property; a value starting `[[` lists
-the editor's own link suggestions, and Tags lists the vault's tags. Up and
-Down choose, Enter or Tab takes the row (in Tags and after `[[`, Tab only types
-it), Shift+Enter keeps what was typed, and Escape closes the list before it
-leaves the field. Blank row/value space
+Type into a Text, List or Tags field to search at any list size. Alt+Down or
+Ctrl+Space shows the most used choices without clearing the current text.
+A lone exact Text match stays hidden. Typing `[[` in Text or List still asks
+the link suggester. The Tags field uses only explicit YAML tags from included
+notes, ignoring case and an optional leading hash when checking existing chips.
+The body tag index remains available to normal search and inline completion.
+
+Exact values come first, followed by matches ignoring case and separators,
+prefixes, word starts, initials, substrings and one-edit typos. Within a group,
+the number of notes using a value breaks ties, then natural name order.
+Search considers the host pool (up to 50,000 distinct values) before showing
+up to 50 rows. Up and Down choose. Enter or Tab takes the selected row
+(in Tags and after `[[`, Tab only completes the text). With only a typo match,
+choose it explicitly with the arrows or mouse. Shift+Enter keeps what was
+typed. Escape closes the list before it leaves the field. Blank row/value space
 focuses the value editor; native field, pill and link clicks keep their own actions.
 A Text value or List item containing a single `[label](destination)` or `[[wikilink]]` opens from its label.
 So does one that is only an `http(s)` or `mailto:` address or an email address, as in Obsidian, which also links addresses of other schemes; those stay text here.
@@ -86,7 +95,9 @@ note opens.
 - `value-suggestions.ts`: when a value field's list opens and what its keys do.
 - `value-choices.ts`: what a Text, List or Tags field offers.
 - `value-sources.ts`: those choices asked of the host and the `suggest` service.
-- `value-suggestions.test.ts`: fields, keys and ranking.
+- `../../markdown/properties/value-candidates.ts`: values counted once per note.
+- `../../markdown/properties/value-search.ts`: matching and ranking shared with raw YAML.
+- `value-suggestions.test.ts` and `value-search.test.ts`: fields, keys and ranking.
 - `draft-flush.ts`: commits drafts before a save.
 - `webview.ts`: named display, controls, preferences and draft-flush registrations.
 - `presentation.ts`: display changes and a sheet for notes without YAML.

@@ -6,15 +6,12 @@ import { joinContained } from "../../shared/workspace-path";
 import { PropertyTypeStore } from "./type-store";
 import { VaultPropertyTypes } from "./vault-types";
 import { PropertyCollapseStore } from "./collapse-store";
-import {
-  inferredPropertyTypes,
-  vaultPropertyNames,
-  vaultPropertyValues,
-} from "./property-names";
+import { inferredPropertyTypes, vaultPropertyNames } from "./property-names";
 import {
   samePropertyTypes,
   type PropertyTypes,
 } from "../../markdown/properties/types";
+import { vaultPropertyValues } from "../../markdown/properties/value-candidates";
 import { protocol } from "./protocol";
 import { loadVaultCssSnippets } from "./snippets";
 import { t } from "@workshop/l10n";
@@ -34,6 +31,7 @@ export const propertiesHost: Plugin<{ panel: PanelShell }> = {
   apply(ctx, { panel }) {
     const preferences = sharedStores(ctx.storage);
     registerTypes(ctx, preferences.types);
+    registerPropertyValues(ctx, panel);
     registerDisclosure(ctx, preferences.collapse, panel.document.uri);
     registerSnippets(ctx);
     registerInvalidYaml(ctx);
@@ -110,12 +108,25 @@ function registerPropertyNames(ctx: Context, types: VaultPropertyTypes): void {
       vaultPropertyNames(frontmatters(), await types.read()),
     ),
   );
-  ctx.effect(() =>
-    ctx.rpc.handle(protocol, "values", ({ key }) =>
-      vaultPropertyValues(frontmatters(), key),
-    ),
-  );
   registerInferredTypes(ctx, () => inferredPropertyTypes(frontmatters()));
+}
+
+function registerPropertyValues(ctx: Context, panel: PanelShell): void {
+  ctx.effect(() =>
+    ctx.rpc.handle(protocol, "values", ({ key }) => {
+      if (
+        key.toLowerCase() === "tags" &&
+        ctx.settings?.forNote(panel.document).features?.tags?.enabled === false
+      ) {
+        return [];
+      }
+      const headers = ctx.vault
+        .files()
+        .filter((file) => !file.excluded)
+        .map((file) => ctx.vault.metadata(file.path)?.frontmatter);
+      return vaultPropertyValues(headers, key);
+    }),
+  );
 }
 
 /** Tell the editor again only when the vault's notes change what it was told. */

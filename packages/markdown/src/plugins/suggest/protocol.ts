@@ -25,6 +25,8 @@ export const query = Schema.object({
    * is told from the same name written elsewhere.
    */
   line: Schema.number().min(0).optional(),
+  /** In a YAML header, offer explicit YAML tags only. */
+  yamlTags: Schema.boolean().optional(),
   /** A link in a property is a wikilink whatever the setting for new links. */
   wikilinks: Schema.boolean().optional(),
 });

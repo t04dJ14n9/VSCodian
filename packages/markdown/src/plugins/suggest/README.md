@@ -12,7 +12,9 @@ requests ranked candidates over validated RPC, and
 installs CodeMirror completion keys in the suggestion priority slot. The host
 caches candidates by file, invalidates on index changes, materializes only 50
 link texts and honors source feature switches. Accepting a link reuses closing
-brackets. A note or file (not an image) whose link needs folders gets its name as
+brackets. In raw frontmatter the tag list uses only explicit YAML tags and
+the same ranking as the property sheet. In the body, tag completion and
+search still see inline and YAML tags. A note or file (not an image) whose link needs folders gets its name as
 display text (`[[a/Meeting|Meeting]]`), as in Obsidian; Tab leaves that text
 selected, in a link it closes. In a table row the `|` is written `\|`. A heading is written from its line, marks
 and link syntax included, as Obsidian writes it and matches it; the characters

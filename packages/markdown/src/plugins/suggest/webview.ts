@@ -37,6 +37,7 @@ import { fieldSuggestions } from "./field";
 import { registerCompletionHooks } from "../../shared/completion-hooks";
 import {
   allowsSuggestions,
+  inFrontmatter,
   acceptedEdit,
   asksForSuggestions,
   drillEdit,
@@ -255,6 +256,8 @@ async function requestCompletions(
       {
         kind: trigger.kind,
         query: trigger.query,
+        ...(trigger.kind === "tag" &&
+          inFrontmatter(context.state, context.pos) && { yamlTags: true }),
         ...(trigger.note === undefined ? {} : { note: trigger.note }),
         ...(trigger.bare && { bare: true }),
         ...(trigger.destination && { destination: trigger.destination }),
