@@ -45,24 +45,3 @@ export function inferredPropertyTypes(
     [...kinds].filter(([, kind]) => kind !== "text" && kind !== "json"),
   ) as PropertyTypes;
 }
-
-const inNaturalOrder = new Intl.Collator(undefined, { numeric: true }).compare;
-
-/** The texts notes have under `key`, alone or as list items, each once. */
-export function vaultPropertyValues(
-  values: readonly (Record<string, unknown> | undefined)[],
-  key: string,
-): string[] {
-  const found = new Set<string>();
-  for (const properties of values) {
-    if (!properties || !Object.hasOwn(properties, key)) {
-      continue;
-    }
-    for (const item of [properties[key]].flat()) {
-      if (typeof item === "string" && item.trim() && item.length <= 8192) {
-        found.add(item);
-      }
-    }
-  }
-  return [...found].sort(inNaturalOrder).slice(0, 50_000);
-}

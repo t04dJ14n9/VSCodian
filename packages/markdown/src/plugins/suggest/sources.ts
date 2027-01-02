@@ -11,6 +11,8 @@ import {
   aliasCandidates,
   type Candidate,
 } from "./candidates";
+import { vaultPropertyValues } from "../../markdown/properties/value-candidates";
+import { propertySearch } from "../../markdown/properties/value-search";
 import { noteBlocks } from "../../markdown/metadata/note-blocks";
 import type { PdfSection } from "../../shared/pdf-outlines";
 import { rankedCandidates } from "./rank";
@@ -24,6 +26,7 @@ const isPdf = (file: VaultFile) => file.extension.toLowerCase() === "pdf";
 const READ_BATCH = 16;
 /** Groups rebuild after index changes; unchanged files retain prepared ranking text. */
 export class SuggestionIndex {
+  private yamlTags: ReturnType<typeof propertySearch> | undefined;
   private readonly groups = new Map<string, readonly Candidate[]>();
   private readonly files = new Map<string, readonly Candidate[]>();
   /** The bookmarks last read from each PDF, and what they were made into. */
@@ -141,6 +144,7 @@ export class SuggestionIndex {
     this.groups.clear();
   }
   invalidate(change?: VaultChange): void {
+    this.yamlTags = undefined;
     this.groups.clear();
     if (change) {
       this.forget(change.path);
@@ -157,6 +161,9 @@ export class SuggestionIndex {
     this.pdfSections.delete(path);
   }
   query(source: string, request: Query, useWikilinks = true): Suggestion[] {
+    if (request.kind === "tag" && request.yamlTags) {
+      return this.propertyTags(request.query);
+    }
     const offered = withoutCaretBlock(
       this.candidates(source, request),
       source,
@@ -192,6 +199,21 @@ export class SuggestionIndex {
       })
       .filter((item) => item.insert.length <= 8192);
   }
+  private propertyTags(query: string): Suggestion[] {
+    if (!this.yamlTags) {
+      const headers = this.vault
+        .files()
+        .filter((file) => !file.excluded)
+        .map((file) => this.vault.metadata(file.path)?.frontmatter);
+      this.yamlTags = propertySearch(vaultPropertyValues(headers, "tags"));
+    }
+    return this.yamlTags(query).matches.map((label) => ({
+      label,
+      insert: label,
+      detail: "",
+    }));
+  }
+
   private candidates(source: string, request: Query): readonly Candidate[] {
     if (this.blocksVersion !== this.blocks.version) {
       // Another panel read, or dropped, some notes' blocks.

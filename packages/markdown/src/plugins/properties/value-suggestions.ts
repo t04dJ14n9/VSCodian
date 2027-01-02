@@ -31,11 +31,22 @@ interface Field {
 /** Binds the list to a field. Nothing is made or asked for before its first focus. */
 export function bindValueSuggestions(input: HTMLElement, field: Field): void {
   const list = new ValueSuggestions(input, field);
+  input.setAttribute("aria-keyshortcuts", "Alt+ArrowDown Control+Space");
   input.addEventListener("focus", () => list.open());
   input.addEventListener("input", () => list.filter());
-  input.addEventListener("blur", () => list.close());
+  input.addEventListener("blur", () => list.blur());
   // Ahead of the field's own keys, which must yield to an open list.
   input.addEventListener("keydown", (event) => list.keyDown(event), true);
+}
+
+function browseKey(event: KeyboardEvent): boolean {
+  if (event.metaKey || event.shiftKey) {
+    return false;
+  }
+  return (
+    (event.altKey && !event.ctrlKey && event.key === "ArrowDown") ||
+    (event.ctrlKey && !event.altKey && event.key === " ")
+  );
 }
 
 class ValueSuggestions {
@@ -54,22 +65,33 @@ class ValueSuggestions {
 
   open(): void {
     this.lookup = this.field.lookup();
-    void this.ask(true);
+    void this.ask("focus");
   }
 
   filter(): void {
     if (this.lookup && !this.isTaking) {
-      void this.ask(false);
+      void this.ask("input");
     }
   }
 
-  close(): void {
+  blur(): void {
+    this.close();
+    this.lookup = undefined;
+  }
+
+  private close(): void {
     this.request++;
     this.popup?.hide();
   }
 
   keyDown(event: KeyboardEvent): void {
     if (event.isComposing) {
+      return;
+    }
+    if (this.lookup && browseKey(event)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void this.ask("browse");
       return;
     }
     if (!this.popup?.isOpen) {
@@ -140,23 +162,34 @@ class ValueSuggestions {
     }
   }
 
-  private async ask(isFocus: boolean): Promise<void> {
+  private async ask(reason: "input" | "focus" | "browse"): Promise<void> {
     const request = ++this.request;
     const text = inputText(this.input);
     this.isStale = true;
-    const answer = await this.lookup!(text, caretOffset(this.input)).catch(
+    const query = reason === "browse" ? "" : text;
+    const answer = await this.lookup!(query, caretOffset(this.input)).catch(
       () => undefined,
     );
     if (request !== this.request || !this.input.isConnected) {
       return;
     }
     this.isStale = false;
+    this.show(text, answer, reason === "input");
+  }
+
+  private show(
+    text: string,
+    answer: ValueChoices | undefined,
+    typed: boolean,
+  ): void {
     this.choices = answer?.choices ?? [];
-    // On focus only the field's own value is highlighted, so that Enter
-    // alone never replaces it with a longer one.
-    const selected = isFocus
-      ? this.choices.findIndex((choice) => choice.text === text)
-      : (answer?.selected ?? -1);
+    // A tag or link completion can still move the caret or finish the link.
+    const only = this.choices.length === 1 ? this.choices[0] : undefined;
+    if (only?.text === text && !only.completion) {
+      this.choices = [];
+    }
+    // Focusing or browsing must never let Enter change an untouched value.
+    const selected = typed ? (answer?.selected ?? -1) : -1;
     if (!this.popup && !this.choices.length) {
       return;
     }

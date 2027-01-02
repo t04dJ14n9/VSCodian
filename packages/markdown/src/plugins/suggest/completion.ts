@@ -34,6 +34,14 @@ export function asksForSuggestions(
   );
 }
 
+/** The tag picker in raw YAML uses the same vocabulary as the property sheet. */
+export function inFrontmatter(state: EditorState, pos: number): boolean {
+  const header = syntaxTree(state).topNode.firstChild;
+  return (
+    header?.name === "Frontmatter" && pos >= header.from && pos <= header.to
+  );
+}
+
 /** True when `pos` sits inside literal code or YAML frontmatter. */
 function inLiteralCodeOrFrontmatter(state: EditorState, pos: number): boolean {
   let node = syntaxTree(state).resolveInner(pos, -1);

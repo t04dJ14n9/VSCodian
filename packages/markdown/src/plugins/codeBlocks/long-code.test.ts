@@ -65,13 +65,17 @@ function editor(t: TestContext, doc: string) {
   });
   function apply(spec: TransactionSpec) {
     const transaction = view.state.update(spec);
-    view.state = transaction.state;
-    ensureSyntaxTree(view.state, view.state.doc.length, 10_000);
+    // A long edit can exhaust CodeMirror's synchronous parse budget. As on
+    // first open, the next transaction publishes the completed tree.
+    const edited = transaction.state;
+    assert.ok(ensureSyntaxTree(edited, edited.doc.length, 10_000));
+    const parsed = edited.update({});
+    view.state = parsed.state;
     source.update({
       view: editorView,
-      state: transaction.state,
+      state: view.state,
       startState: transaction.startState,
-      transactions: [transaction],
+      transactions: [transaction, parsed],
       changes: transaction.changes,
       docChanged: transaction.docChanged,
       selectionSet: false,

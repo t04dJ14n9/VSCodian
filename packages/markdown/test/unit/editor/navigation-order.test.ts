@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, relative, sep } from "node:path";
@@ -84,12 +84,7 @@ const LINKS = [
   "../",
 ];
 
-/**
- * Links that name a file with a trailing slash (`twin.md/`). On POSIX the
- * file system answers ENOTDIR to the containment check (`contained`, which the
- * rewire did not touch); Windows answers differently, so these are compared
- * only where the oracle's answer is the file system's.
- */
+/** Windows handles trailing slashes differently in its file and URI paths. */
 const FILE_WITH_SLASH = ["twin.md/", "a/twin.md/"];
 
 /** A path with `/` for every separator: the oracle and the click are compared in one spelling on every OS. */
@@ -108,14 +103,26 @@ interface Outcome {
   failure?: "escapes the vault" | "ENOTDIR";
 }
 
-/** A trailing slash on a file (`twin.md/`): the containment check fails on it before any `stat`. */
-function isFileWithSlash(place: string): boolean {
-  const named = slashed(place).slice(0, -1);
-  return (
-    slashed(place).endsWith("/") &&
-    existsSync(named) &&
-    !statSync(named).isDirectory()
-  );
+/**
+ * Linux realpath rejects a slash on a file before the click can ask for
+ * stat. macOS can resolve the same path and only reject it at stat. Probe
+ * native realpath independently so both systems still check the exact order.
+ */
+function realpathRejectsFileWithSlash(place: string): boolean {
+  if (!slashed(place).endsWith("/")) {
+    return false;
+  }
+  const named = place.slice(0, -1);
+  if (!existsSync(named) || statSync(named).isDirectory()) {
+    return false;
+  }
+  try {
+    realpathSync.native(place);
+    return false;
+  } catch (error) {
+    assert.equal((error as NodeJS.ErrnoException).code, "ENOTDIR");
+    return true;
+  }
 }
 
 /**
@@ -173,7 +180,7 @@ function clickOutcome(
     if (inside === ".." || inside.startsWith("../")) {
       return { asked, result: undefined, failure: "escapes the vault" };
     }
-    if (isFileWithSlash(place)) {
+    if (realpathRejectsFileWithSlash(place)) {
       return { asked, result: undefined, failure: "ENOTDIR" };
     }
     asked.push(slashed(place));

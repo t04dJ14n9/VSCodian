@@ -54,7 +54,8 @@ test("the caret never enters the Properties block in the real editor (as in Obsi
     const page = workbenchPage(browser);
     const editor = await openWorkbench(page);
     const frame = await propertiesFrame(() => page.frames());
-    await frame.getByText("First body line").click();
+    // The initial, non-editable snapshot can still show the same line.
+    await editor.getByText("First body line").click();
     await page.keyboard.press("Home");
 
     // ArrowUp from the first body line: focus goes to the Add property button.

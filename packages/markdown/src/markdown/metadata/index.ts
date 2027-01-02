@@ -2,7 +2,7 @@ import { headingTitle } from "./heading-title";
 import { Text } from "@codemirror/state";
 import { parseMarkdown, markdownParser } from "../dialect/parser";
 import { frontmatter } from "../properties";
-import { tagsPropertyKey, validTag } from "../tags/grammar";
+import { frontmatterTags } from "../tags/grammar";
 import { footnoteRegistry, type Footnote } from "./footnote-extract";
 import { frontmatterLinks } from "./frontmatter";
 import { extractHeadings, headingText } from "./heading-extract";
@@ -79,14 +79,8 @@ function extractMetadata(doc: Text): NoteMetadata {
   collector.collect({ text: source, syntax: tree });
   collectDefinitions(collector, result.footnotes.definitions);
   result.blocks = extractBlocks(source, tree, position);
-  for (const value of frontmatterTagValues(header?.values ?? {})) {
-    // Obsidian trims before it drops the `#`: `" #a "` is the tag `a`, and
-    // `"# a"` is none.
-    const tag =
-      typeof value === "string" ? value.trim().replace(/^#/, "") : undefined;
-    if (validTag(tag)) {
-      result.tags.push({ tag, position: position(0, header!.end) });
-    }
+  for (const tag of frontmatterTags(header?.values ?? {})) {
+    result.tags.push({ tag, position: position(0, header!.end) });
   }
   result.aliases = aliasValues(header?.values?.aliases);
   result.frontmatterLinks = frontmatterLinks(source, position, header?.yaml);
@@ -118,13 +112,4 @@ function collectDefinitions(
       inDefinition: true,
     });
   }
-}
-
-function frontmatterTagValues(values: Record<string, unknown>): unknown[] {
-  const key = tagsPropertyKey(Object.keys(values));
-  const value = key === undefined ? undefined : values[key];
-  if (Array.isArray(value)) {
-    return value;
-  }
-  return typeof value === "string" ? [value] : [];
 }

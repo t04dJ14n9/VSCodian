@@ -10,7 +10,7 @@ async function clipboardText(page: Page): Promise<string> {
     const box = document.body.appendChild(document.createElement("textarea"));
     box.focus();
   });
-  await page.keyboard.press("Control+v");
+  await page.keyboard.press("ControlOrMeta+v");
   const box = page.locator("body > textarea");
   const text = await box.inputValue();
   await box.evaluate((element) => element.remove());

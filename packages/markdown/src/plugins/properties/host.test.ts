@@ -39,9 +39,19 @@ test("property RPC shares preferences, validates keys and disposes handlers on d
     root: "file:///vault",
     onDidChange: () => () => {},
     onDidResolve: () => () => {},
-    files: () => [{ path: "One.md" }, { path: "Two.md" }],
+    files: () => [
+      { path: "One.md" },
+      { path: "Two.md" },
+      { path: "Hidden.md", excluded: true },
+    ],
     metadata: (path: string) => ({
-      frontmatter: path === "One.md" ? { status: "done" } : { list: ["a"] },
+      tags: [{ tag: "inline-only" }],
+      frontmatter:
+        path === "One.md"
+          ? { status: "done", tags: ["area/home"] }
+          : path === "Two.md"
+            ? { list: ["a"] }
+            : { tags: ["private"] },
     }),
   } as unknown as VaultIndex);
   provideHostServices(
@@ -75,6 +85,9 @@ test("property RPC shares preferences, validates keys and disposes handlers on d
   assert.equal(broadcasts, 1);
   assert.deepEqual(await client.call(protocol, "values", { key: "status" }), [
     "done",
+  ]);
+  assert.deepEqual(await client.call(protocol, "values", { key: "tags" }), [
+    "area/home",
   ]);
   assert.deepEqual(await client.call(protocol, "names", {}), [
     "aliases",

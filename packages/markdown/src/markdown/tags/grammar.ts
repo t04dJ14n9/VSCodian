@@ -53,6 +53,23 @@ export function tagsPropertyKey(keys: readonly string[]): string | undefined {
   return keys.find((key) => key.toLowerCase() === "tags");
 }
 
+/** Only explicitly written YAML tags. Do not infer a parent from a nested tag. */
+export function frontmatterTags(values: Record<string, unknown>): string[] {
+  const key = tagsPropertyKey(Object.keys(values));
+  const raw = key === undefined ? undefined : values[key];
+  const items: unknown[] = Array.isArray(raw) ? raw : [raw];
+  const tags: string[] = [];
+  for (const item of items) {
+    // Obsidian trims before it drops the hash: " #a " is a tag, "# a" is not.
+    const tag =
+      typeof item === "string" ? item.trim().replace(/^#/, "") : undefined;
+    if (validTag(tag)) {
+      tags.push(tag);
+    }
+  }
+  return tags;
+}
+
 /** Whether one UTF-16 unit may be part of a tag (see `notTagCharacter`). */
 export function isTagCharacter(unit: string): boolean {
   return !notTagCharacter.test(unit);
