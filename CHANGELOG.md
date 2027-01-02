@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 (2027-01-02)
+
+- Markdown: search property values by word starts, initials or a small typo.
+  Alt+Down or Ctrl+Space lists choices without clearing the field. A lone
+  match that repeats the current text stays hidden.
+- Markdown: tag suggestions in properties come from YAML. Inline tags remain
+  searchable in the body.
+
 ## 0.5.1 (2026-12-29)
 
 - Markdown: a property that holds only a note's path from the vault's root, such

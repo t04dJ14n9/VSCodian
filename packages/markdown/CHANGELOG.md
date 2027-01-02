@@ -2,6 +2,12 @@
 
 ## 0.1.0 (unreleased)
 
+- Search property values by word starts, initials or a small typo.
+  Alt+Down or Ctrl+Space lists choices without clearing the field. A lone
+  match that repeats the current text stays hidden.
+- Tag suggestions in properties come from YAML. Inline tags remain
+  searchable in the body.
+
 - Markdown: Long property values (objects, lists and text) now scroll inside
   a lower box, so the note's body stays near the top. The limit is the same
   while you edit.
